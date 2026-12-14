@@ -4,12 +4,13 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 type Row = Record<string, any>;
-type TabKey = "overview" | "users" | "topups" | "pricing" | "jobs" | "transactions" | "settings" | "telegram";
+type TabKey = "overview" | "users" | "topups" | "generator" | "pricing" | "jobs" | "transactions" | "settings" | "telegram";
 type Profile = { id: string; display_name: string | null; role: string; status: string };
 const nav: { id: TabKey; label: string; icon: string }[] = [
   { id: "overview", label: "Ringkasan", icon: "◫" },
   { id: "users", label: "Pelanggan", icon: "♙" },
   { id: "topups", label: "Top Up", icon: "＋" },
+  { id: "generator", label: "Generator AI", icon: "✧" },
   { id: "pricing", label: "Harga Generator", icon: "◇" },
   { id: "jobs", label: "Riwayat Video", icon: "▣" },
   { id: "transactions", label: "Transaksi Kredit", icon: "⇄" },
