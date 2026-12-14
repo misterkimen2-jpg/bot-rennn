@@ -124,13 +124,20 @@ export default function Home() {
     if (!table) { setRows([]); return; }
     setLoading(true);
     let query: any;
-    if (table === "profiles") query = db.from(table).select("id,display_name,role,status,created_at,wallets(balance)").eq("role", "user").order("created_at", { ascending: false }).limit(500);
-    else if (table === "topup_requests") query = db.from(table).select("*,profiles!topup_requests_user_id_fkey(display_name)").order("created_at", { ascending: false }).limit(500);
+    if (table === "profiles") query = db.from(table).select("id,display_name,role,status,created_at,wallets(balance),telegram_accounts(telegram_username)").eq("role", "user").order("created_at", { ascending: false }).limit(500);
+    else if (table === "topup_requests") query = db.from(table).select("*,profiles!topup_requests_user_id_fkey(display_name,telegram_accounts(telegram_username))").order("created_at", { ascending: false }).limit(500);
     else query = db.from(table).select("*").order(table === "platform_settings" ? "key" : table === "telegram_accounts" ? "linked_at" : "created_at", { ascending: false }).limit(500);
     const { data, error } = await query;
     if (error) { setRows([]); notify("Gagal memuat data: " + error.message, "error"); }
     else {
-      const normalized = (data || []).map((r: Row) => table === "topup_requests" ? { ...r, customer_name: r.profiles?.display_name || "Pelanggan" } : r);
+      const normalized = (data || []).map((r: Row) => {
+        const account = table === "topup_requests" ? r.profiles : r;
+        const telegram = account?.telegram_accounts;
+        const telegramAccount = Array.isArray(telegram) ? telegram[0] : telegram;
+        const username = telegramAccount?.telegram_username;
+        const displayName = account?.display_name;
+        return table === "topup_requests" ? { ...r, customer_name: username ? (String(username).startsWith("@") ? username : "@" + username) : displayName || "Pelanggan" } : { ...r, telegram_username: username || null };
+      });
       setRows(normalized); setPage(1); setNotice("");
     }
     setLoading(false);
@@ -210,10 +217,11 @@ export default function Home() {
     await runRpc("admin_save_platform_setting", { p_key: row.key, p_value: value, p_description: description }, "Pengaturan disimpan.");
   }
 
+  const customerLabel = (row: Row) => row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : row.display_name || "Tanpa username Telegram";
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter(row => [row.display_name, row.customer_name, row.id, row.user_id, row.status, row.payment_reference, row.telegram_username, row.prompt, row.description, row.transaction_type, row.provider, row.model].some(x => String(x ?? "").toLowerCase().includes(q)));
+    return rows.filter(row => [row.display_name, row.telegram_username, row.customer_name, row.id, row.user_id, row.status, row.payment_reference, row.prompt, row.description, row.transaction_type, row.provider, row.model].some(x => String(x ?? "").toLowerCase().includes(q)));
   }, [rows, search]);
   const pagedRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
   const active = nav.find(item => item.id === tab)!;
@@ -236,15 +244,15 @@ export default function Home() {
       : table ? <DataPanel table={table} rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable(tab)} onReviewTopup={reviewTopup} onEditPricing={editPricing} onEditSetting={editSetting} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} /> : null}
       <footer className="footer">BOT RENNN <span>•</span> Admin Console</footer>
     </section>
-    {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "add" ? "modal-kicker positive" : "modal-kicker negative"}>{creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "add" ? "Tambah kredit pelanggan" : "Kurangi kredit pelanggan"}</h2><p className="muted">{creditCustomer.display_name || "Pelanggan"} · Saldo saat ini <b>{number(walletBalance(creditCustomer))} kredit</b></p><form onSubmit={submitCredit} className="credit-form"><label>Jumlah kredit</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 100" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan kredit" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode === "add" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "add" ? "Tambah kredit" : "Kurangi kredit"}</button></div></form></section></div>}
+    {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "add" ? "modal-kicker positive" : "modal-kicker negative"}>{creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "add" ? "Tambah kredit pelanggan" : "Kurangi kredit pelanggan"}</h2><p className="muted">{customerLabel(creditCustomer)} · Saldo saat ini <b>{number(walletBalance(creditCustomer))} kredit</b></p><form onSubmit={submitCredit} className="credit-form"><label>Jumlah kredit</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 100" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan kredit" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode === "add" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "add" ? "Tambah kredit" : "Kurangi kredit"}</button></div></form></section></div>}
   </main>;
 }
 
 function Stat({title,value,icon}:{title:string;value:number;icon:string}) { return <div className="stat-card"><div className="stat-top"><span>{title}</span><b>{icon}</b></div><strong>{number(value)}</strong><small>Data database</small></div>; }
 
 function CustomersPanel({rows,loading,search,onSearch,onRefresh,onAdd,onSubtract,onStatus,page,pageSize,total,onPage}:{rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onAdd:(r:Row)=>void;onSubtract:(r:Row)=>void;onStatus:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
-  return <div className="panel data-panel"><div className="panel-heading"><div><h3>Daftar pelanggan</h3><p>Atur saldo setiap pelanggan secara langsung dan tercatat di riwayat transaksi.</p></div><button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari nama atau ID pelanggan..." /><span>{number(total)} pelanggan</span></div>
-    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.display_name || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.display_name || "Tanpa nama"}</strong><small title={row.id}>ID: {row.id}</small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO KREDIT</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah kredit</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi kredit</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
+  return <div className="panel data-panel"><div className="panel-heading"><div><h3>Daftar pelanggan</h3><p>Atur saldo setiap pelanggan secara langsung dan tercatat di riwayat transaksi.</p></div><button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari username Telegram atau ID pelanggan..." /><span>{number(total)} pelanggan</span></div>
+    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.display_name || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Belum terhubung Telegram"}</strong><small>{row.display_name ? "Nama: " + row.display_name + " · " : ""}<span title={row.id}>ID: {row.id}</span></small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO KREDIT</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah kredit</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi kredit</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
     <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage}/>
   </div>;
 }
