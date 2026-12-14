@@ -132,7 +132,7 @@ export default function Home() {
     if (table === "profiles") query = db.from(table).select("id,display_name,role,status,created_at,wallets(balance)").eq("role", "user").order("created_at", { ascending: false }).limit(100);
     else if (table === "topup_requests") query = db.from(table).select("*,profiles!topup_requests_user_id_fkey(display_name)").order("created_at", { ascending: false }).limit(100);
     else if (table === "generation_jobs") query = db.from(table).select("*").order("created_at", { ascending: false }).limit(100);
-    else query = db.from(table).select("*").order(table === "platform_settings" ? "key" : "created_at", { ascending: false }).limit(100);
+    else query = db.from(table).select("*").order(table === "platform_settings" ? "key" : table === "telegram_accounts" ? "linked_at" : "created_at", { ascending: false }).limit(100);
     const { data, error } = await query;
     if (error) { setRows([]); setNotice("Gagal memuat " + table + ": " + error.message); }
     else { setRows(data || []); setNotice(""); }
