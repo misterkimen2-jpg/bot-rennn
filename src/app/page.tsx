@@ -28,14 +28,14 @@ const tableByTab: Partial<Record<TabKey, string>> = {
 };
 const columns: Record<string, string[]> = {
   topup_requests: ["created_at", "customer_name", "amount_idr", "credits_requested", "payment_method", "payment_reference", "proof_url", "status", "admin_note"],
-  generation_pricing: ["label", "provider", "model", "credits_per_generation", "enabled", "config"],
-  generation_jobs: ["created_at", "user_id", "platform", "provider", "model", "prompt", "status", "credits_charged", "result_url", "error_message"],
+  generation_pricing: ["label", "model", "credits_per_generation", "enabled", "config"],
+  generation_jobs: ["created_at", "user_id", "platform", "model_display_label", "prompt", "status", "credits_charged", "result_url", "error_message"],
   credit_transactions: ["created_at", "user_id", "transaction_type", "amount", "balance_after", "description"],
   platform_settings: ["key", "value", "description", "updated_at"],
   telegram_accounts: ["telegram_username", "telegram_user_id", "user_id", "linked_at"]
 };
 const titles: Record<string, string> = {
-  customer_name: "Pelanggan", user_id: "ID Pelanggan", amount_idr: "Nominal", credits_requested: "Saldo Rupiah masuk",
+  customer_name: "Pelanggan", user_id: "ID Pelanggan", amount_idr: "Nominal", credits_requested: "Saldo Rupiah masuk", model_display_label: "Nama model",
   payment_method: "Metode", payment_reference: "Referensi", proof_url: "Bukti bayar", status: "Status",
   admin_note: "Catatan admin", label: "Nama model", provider: "Provider", model: "Model",
   credits_per_generation: "Harga (Rp)", enabled: "Aktif", config: "Spesifikasi input/output", platform: "Platform", prompt: "Prompt",
@@ -126,17 +126,32 @@ export default function Home() {
     let query: any;
     if (table === "profiles") query = db.from(table).select("id,display_name,role,status,created_at,wallets(balance),telegram_accounts(telegram_username)").eq("role", "user").order("created_at", { ascending: false }).limit(500);
     else if (table === "topup_requests") query = db.from(table).select("*,profiles!topup_requests_user_id_fkey(display_name,telegram_accounts(telegram_username))").order("created_at", { ascending: false }).limit(500);
+    else if (table === "generation_pricing") query = db.from(table).select("*").order("credits_per_generation", { ascending: true }).limit(500);
     else query = db.from(table).select("*").order(table === "platform_settings" ? "key" : table === "telegram_accounts" ? "linked_at" : "created_at", { ascending: false }).limit(500);
     const { data, error } = await query;
     if (error) { setRows([]); notify("Gagal memuat data: " + error.message, "error"); }
     else {
+      const modelNames: Record<string, string> = {
+        wan3_ref_720p_30s: "WAN 3.0 R2V 30s 720p",
+        kling4_ref_720p__15s: "KLING 4 R2V 15s 720p",
+        happywan_ref_720p_30s: "Seedance 2.5 R2V 30s 720p",
+        happywan_ref_480p_30s: "Seedance 2.5 R2V 30s 480p",
+        happywan_ref_720p_45s: "HappyWan R2V 45s 720p",
+        happywan_ref_480p_45s: "HappyWan R2V 45s 480p",
+        happywan_480p_25s: "Happy WAN 25s 480p",
+        sd26_720p_30s: "New Seedance 2.6 30s 720p",
+        kling_30_std: "Motion Control 3.0 30s",
+        upscale_video: "Upscale Video"
+      };
       const normalized = (data || []).map((r: Row) => {
         const account = table === "topup_requests" ? r.profiles : r;
         const telegram = account?.telegram_accounts;
         const telegramAccount = Array.isArray(telegram) ? telegram[0] : telegram;
         const username = telegramAccount?.telegram_username;
         const displayName = account?.display_name;
-        return table === "topup_requests" ? { ...r, customer_name: username ? (String(username).startsWith("@") ? username : "@" + username) : displayName || "Pelanggan" } : { ...r, telegram_username: username || null };
+        if (table === "topup_requests") return { ...r, customer_name: username ? (String(username).startsWith("@") ? username : "@" + username) : displayName || "Pelanggan" };
+        if (table === "generation_jobs") return { ...r, model_display_label: modelNames[String(r.model || "")] || "Model lama" };
+        return { ...r, telegram_username: username || null };
       });
       setRows(normalized); setPage(1); setNotice("");
     }
@@ -221,7 +236,7 @@ export default function Home() {
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter(row => [row.display_name, row.telegram_username, row.customer_name, row.id, row.user_id, row.status, row.payment_reference, row.prompt, row.description, row.transaction_type, row.provider, row.model].some(x => String(x ?? "").toLowerCase().includes(q)));
+    return rows.filter(row => [row.display_name, row.telegram_username, row.customer_name, row.id, row.user_id, row.status, row.payment_reference, row.prompt, row.description, row.transaction_type, row.model, row.model_display_label].some(x => String(x ?? "").toLowerCase().includes(q)));
   }, [rows, search]);
   const pagedRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
   const active = nav.find(item => item.id === tab)!;
