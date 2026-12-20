@@ -28,7 +28,7 @@ const tableByTab: Partial<Record<TabKey, string>> = {
 };
 const columns: Record<string, string[]> = {
   topup_requests: ["created_at", "customer_name", "amount_idr", "credits_requested", "payment_method", "payment_reference", "proof_url", "status", "admin_note"],
-  generation_pricing: ["label", "provider", "model", "credits_per_generation", "enabled"],
+  generation_pricing: ["label", "provider", "model", "credits_per_generation", "enabled", "config"],
   generation_jobs: ["created_at", "user_id", "platform", "provider", "model", "prompt", "status", "credits_charged", "result_url", "error_message"],
   credit_transactions: ["created_at", "user_id", "transaction_type", "amount", "balance_after", "description"],
   platform_settings: ["key", "value", "description", "updated_at"],
@@ -38,7 +38,7 @@ const titles: Record<string, string> = {
   customer_name: "Pelanggan", user_id: "ID Pelanggan", amount_idr: "Nominal", credits_requested: "Kredit diminta",
   payment_method: "Metode", payment_reference: "Referensi", proof_url: "Bukti bayar", status: "Status",
   admin_note: "Catatan admin", label: "Nama model", provider: "Provider", model: "Model",
-  credits_per_generation: "Harga kredit", enabled: "Aktif", platform: "Platform", prompt: "Prompt",
+  credits_per_generation: "Harga kredit", enabled: "Aktif", config: "Spesifikasi input/output", platform: "Platform", prompt: "Prompt",
   credits_charged: "Kredit terpakai", result_url: "Hasil", error_message: "Pesan error",
   transaction_type: "Jenis transaksi", amount: "Perubahan", balance_after: "Saldo akhir",
   description: "Keterangan", key: "Kunci", value: "Nilai", updated_at: "Diperbarui",
@@ -206,7 +206,7 @@ export default function Home() {
     const credits = Number(window.prompt("Biaya kredit per generasi", String(row?.credits_per_generation ?? 0)));
     if (!Number.isSafeInteger(credits) || credits < 0) { notify("Harga kredit tidak valid.", "error"); return; }
     const enabled = window.confirm("Aktifkan model ini?");
-    const configText = window.prompt("Konfigurasi JSON (tanpa API key)", JSON.stringify(row?.config || {})); if (configText === null) return;
+    const configText = window.prompt("Konfigurasi JSON (tanpa API key)", JSON.stringify(row?.config || {}, null, 2)); if (configText === null) return;
     let config: Row; try { config = JSON.parse(configText || "{}"); } catch { notify("Konfigurasi JSON tidak valid.", "error"); return; }
     await runRpc("admin_save_generation_pricing", { p_id: row?.id || null, p_provider: provider, p_model: model, p_label: label, p_credits: credits, p_enabled: enabled, p_config: config }, "Harga generator disimpan.");
   }
@@ -259,7 +259,7 @@ function CustomersPanel({rows,loading,search,onSearch,onRefresh,onAdd,onSubtract
 
 function DataPanel({table,rows,loading,search,onSearch,onRefresh,onReviewTopup,onEditPricing,onEditSetting,page,pageSize,total,onPage}:{table:string;rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onReviewTopup:(r:Row,a:"approved"|"rejected")=>void;onEditPricing:(r?:Row)=>void;onEditSetting:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
   const label:Record<string,string>={topup_requests:"Permintaan top up",generation_pricing:"Harga model generator",generation_jobs:"Riwayat video",credit_transactions:"Riwayat transaksi kredit",telegram_accounts:"Akun Telegram",platform_settings:"Pengaturan platform"};
-  return <div className="panel data-panel"><div className="panel-heading"><div><h3>{label[table]||"Data"}</h3><p>Kelola dan pantau data terbaru dari database.</p></div><div className="heading-actions">{table==="generation_pricing"&&<button className="primary-button" onClick={()=>onEditPricing()}>＋ Tambah model</button>}<button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari data..." /><span>{number(total)} data</span></div>
+  return <div className="panel data-panel"><div className="panel-heading"><div><h3>{label[table]||"Data"}</h3><p>{table === "generation_pricing" ? "Hanya model yang diaktifkan di sini yang akan ditampilkan di Telegram. Konfigurasi JSON menyimpan input, batas media, dan spesifikasi output." : "Kelola dan pantau data terbaru dari database."}</p></div><div className="heading-actions">{table==="generation_pricing"&&<button className="primary-button" onClick={()=>onEditPricing()}>＋ Tambah model</button>}<button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari data..." /><span>{number(total)} data</span></div>
     {loading ? <div className="empty-state">Memuat data...</div> : rows.length===0 ? <div className="empty-state">Belum ada data.</div> : <div className="table-wrap"><table><thead><tr>{columns[table].map(c=><th key={c}>{titles[c]||c}</th>)}<th>Aksi</th></tr></thead><tbody>{rows.map(row=><tr key={row.id||row.key}><td>{date(row.created_at)}</td>{columns[table].filter(c=>c!=="created_at").map(c=><td key={c}>{c==="amount_idr"?money(row[c]):c==="proof_url"&&row[c]?<a href={row[c]} target="_blank" rel="noreferrer">Lihat bukti ↗</a>:c==="result_url"&&row[c]?<a href={row[c]} target="_blank" rel="noreferrer">Buka hasil ↗</a>:c==="value"||c==="config"?<span className="truncate-cell">{val(row[c])}</span>:c==="prompt"||c==="error_message"?<span className="truncate-cell">{val(row[c])}</span>:c==="enabled"?<span className={row[c]?"status-badge active":"status-badge muted-status"}>{row[c]?"Aktif":"Nonaktif"}</span>:c==="status"?<span className={"status-badge "+(row[c]==="approved"||row[c]==="completed"||row[c]==="active"?"active":row[c]==="pending"?"pending":"muted-status")}>{val(row[c])}</span>:val(row[c])}</td>)}<td><div className="row-actions">{table==="topup_requests"&&row.status==="pending"&&<><button className="mini-button approve" onClick={()=>onReviewTopup(row,"approved")}>Setujui</button><button className="mini-button reject" onClick={()=>onReviewTopup(row,"rejected")}>Tolak</button></>}{table==="generation_pricing"&&<button className="mini-button" onClick={()=>onEditPricing(row)}>Edit</button>}{table==="platform_settings"&&<button className="mini-button" onClick={()=>onEditSetting(row)}>Edit</button>}{table!=="topup_requests"&&table!=="generation_pricing"&&table!=="platform_settings"&&<span className="muted-cell">—</span>}</div></td></tr>)}</tbody></table></div>}
     <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage}/>
   </div>;
