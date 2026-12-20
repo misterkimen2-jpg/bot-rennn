@@ -14,7 +14,7 @@ const nav: { id: TabKey; label: string; icon: string }[] = [
   { id: "generator", label: "Generator AI", icon: "✧" },
   { id: "pricing", label: "Harga Generator", icon: "◇" },
   { id: "jobs", label: "Riwayat Video", icon: "▣" },
-  { id: "transactions", label: "Transaksi Kredit", icon: "⇄" },
+  { id: "transactions", label: "Transaksi Rupiah", icon: "⇄" },
   { id: "telegram", label: "Akun Telegram", icon: "◉" },
   { id: "settings", label: "Pengaturan", icon: "⚙" }
 ];
@@ -35,11 +35,11 @@ const columns: Record<string, string[]> = {
   telegram_accounts: ["telegram_username", "telegram_user_id", "user_id", "linked_at"]
 };
 const titles: Record<string, string> = {
-  customer_name: "Pelanggan", user_id: "ID Pelanggan", amount_idr: "Nominal", credits_requested: "Kredit diminta",
+  customer_name: "Pelanggan", user_id: "ID Pelanggan", amount_idr: "Nominal", credits_requested: "Saldo Rupiah masuk",
   payment_method: "Metode", payment_reference: "Referensi", proof_url: "Bukti bayar", status: "Status",
   admin_note: "Catatan admin", label: "Nama model", provider: "Provider", model: "Model",
-  credits_per_generation: "Harga kredit", enabled: "Aktif", config: "Spesifikasi input/output", platform: "Platform", prompt: "Prompt",
-  credits_charged: "Kredit terpakai", result_url: "Hasil", error_message: "Pesan error",
+  credits_per_generation: "Harga (Rp)", enabled: "Aktif", config: "Spesifikasi input/output", platform: "Platform", prompt: "Prompt",
+  credits_charged: "Biaya (Rp)", result_url: "Hasil", error_message: "Pesan error",
   transaction_type: "Jenis transaksi", amount: "Perubahan", balance_after: "Saldo akhir",
   description: "Keterangan", key: "Kunci", value: "Nilai", updated_at: "Diperbarui",
   telegram_username: "Username Telegram", telegram_user_id: "ID Telegram", linked_at: "Terhubung",
@@ -166,23 +166,23 @@ export default function Home() {
     return true;
   }
   function openCredit(row: Row, mode: CreditMode) {
-    setCreditCustomer(row); setCreditMode(mode); setCreditAmount(""); setCreditReason(mode === "add" ? "Bonus kredit oleh admin" : "Penyesuaian kredit oleh admin");
+    setCreditCustomer(row); setCreditMode(mode); setCreditAmount(""); setCreditReason(mode === "add" ? "Penambahan saldo Rupiah oleh admin" : "Penyesuaian saldo Rupiah oleh admin");
   }
   async function submitCredit(event: FormEvent) {
     event.preventDefault();
     if (!creditCustomer) return;
     const n = Number(creditAmount);
-    if (!Number.isSafeInteger(n) || n <= 0) { notify("Jumlah kredit harus angka bulat lebih dari nol.", "error"); return; }
-    if (creditMode === "subtract" && n > walletBalance(creditCustomer)) { notify("Saldo pelanggan tidak mencukupi.", "error"); return; }
+    if (!Number.isSafeInteger(n) || n <= 0) { notify("Nominal Rupiah harus angka bulat lebih dari nol.", "error"); return; }
+    if (creditMode === "subtract" && n > walletBalance(creditCustomer)) { notify("Saldo Rupiah pelanggan tidak mencukupi.", "error"); return; }
     setCreditSaving(true);
     const { error } = await db!.rpc("admin_adjust_credits", {
       p_user_id: creditCustomer.id, p_amount: creditMode === "add" ? n : -n,
-      p_description: creditReason.trim() || (creditMode === "add" ? "Penambahan kredit admin" : "Pengurangan kredit admin")
+      p_description: creditReason.trim() || (creditMode === "add" ? "Penambahan saldo Rupiah admin" : "Pengurangan saldo Rupiah admin")
     });
     setCreditSaving(false);
     if (error) { notify(error.message, "error"); return; }
     setCreditCustomer(null);
-    notify(creditMode === "add" ? "Kredit berhasil ditambahkan." : "Kredit berhasil dikurangi.");
+    notify(creditMode === "add" ? "Saldo Rupiah berhasil ditambahkan." : "Saldo Rupiah berhasil dikurangi.");
     await loadStats(); await loadTable("users");
   }
   async function changeUserStatus(row: Row) {
@@ -192,23 +192,23 @@ export default function Home() {
     await runRpc("admin_set_user_status", { p_user_id: row.id, p_status: next }, "Status pelanggan diperbarui.");
   }
   async function reviewTopup(row: Row, action: "approved" | "rejected") {
-    const creditsText = action === "approved" ? window.prompt("Jumlah kredit yang akan diberikan:", String(row.credits_requested)) : "";
+    const creditsText = action === "approved" ? window.prompt("Nominal Rupiah yang akan ditambahkan:", String(row.credits_requested)) : "";
     if (action === "approved" && creditsText === null) return;
     const credits = action === "approved" ? Number(creditsText) : null;
-    if (action === "approved" && (!Number.isSafeInteger(credits) || Number(credits) <= 0)) { notify("Jumlah kredit tidak valid.", "error"); return; }
+    if (action === "approved" && (!Number.isSafeInteger(credits) || Number(credits) <= 0)) { notify("Nominal Rupiah tidak valid.", "error"); return; }
     const note = window.prompt("Catatan admin (opsional):", "") ?? "";
-    await runRpc("admin_review_topup", { p_topup_id: row.id, p_action: action, p_note: note, p_credits_awarded: credits }, action === "approved" ? "Top up disetujui dan kredit ditambahkan." : "Top up ditolak.");
+    await runRpc("admin_review_topup", { p_topup_id: row.id, p_action: action, p_note: note, p_credits_awarded: credits }, action === "approved" ? "Top up disetujui dan saldo Rupiah ditambahkan." : "Top up ditolak.");
   }
   async function editPricing(row?: Row) {
     const provider = window.prompt("Provider", row?.provider || ""); if (provider === null) return;
     const model = window.prompt("ID model", row?.model || ""); if (model === null) return;
     const label = window.prompt("Nama model di aplikasi", row?.label || ""); if (label === null) return;
-    const credits = Number(window.prompt("Biaya kredit per generasi", String(row?.credits_per_generation ?? 0)));
-    if (!Number.isSafeInteger(credits) || credits < 0) { notify("Harga kredit tidak valid.", "error"); return; }
+    const credits = Number(window.prompt("Harga Rupiah per generasi", String(row?.credits_per_generation ?? 0)));
+    if (!Number.isSafeInteger(credits) || credits < 0) { notify("Harga Rupiah tidak valid.", "error"); return; }
     const enabled = window.confirm("Aktifkan model ini?");
     const configText = window.prompt("Konfigurasi JSON (tanpa API key)", JSON.stringify(row?.config || {}, null, 2)); if (configText === null) return;
     let config: Row; try { config = JSON.parse(configText || "{}"); } catch { notify("Konfigurasi JSON tidak valid.", "error"); return; }
-    await runRpc("admin_save_generation_pricing", { p_id: row?.id || null, p_provider: provider, p_model: model, p_label: label, p_credits: credits, p_enabled: enabled, p_config: config }, "Harga generator disimpan.");
+    await runRpc("admin_save_generation_pricing", { p_id: row?.id || null, p_provider: provider, p_model: model, p_label: label, p_credits: credits, p_enabled: enabled, p_config: config }, "Harga generator Rupiah disimpan.");
   }
   async function editSetting(row: Row) {
     const raw = window.prompt("Nilai pengaturan (JSON)", JSON.stringify(row.value ?? {})); if (raw === null) return;
@@ -235,16 +235,16 @@ export default function Home() {
     <section className="main-area">
       <header className="topbar"><div><p className="eyebrow">PANEL ADMINISTRATOR</p><h1>{active.label}</h1></div><div className="account"><div className="avatar">{(profile.display_name || "A").slice(0,1).toUpperCase()}</div><div className="account-copy"><strong>{profile.display_name || "Administrator"}</strong><span>{session.user.email}</span></div><button className="logout" onClick={signOut}>Keluar</button></div></header>
       {notice && <div className={noticeType === "error" ? "notice-banner error-banner" : "notice-banner"}>{notice}<button onClick={() => setNotice("")}>×</button></div>}
-      {tab === "overview" ? <><div className="welcome-card"><div><span className="pill">● ADMIN CONSOLE</span><h2>Selamat datang di BOT RENNN</h2><p>Kelola pelanggan, saldo kredit, pembayaran, generator, dan aktivitas platform.</p></div><div className="welcome-orb">✧</div></div>
-        <div className="stats-grid"><Stat title="Total pelanggan" value={stats.users} icon="♙" /><Stat title="Top up menunggu" value={stats.pending} icon="◷" /><Stat title="Total pekerjaan video" value={stats.jobs} icon="▣" /><Stat title="Total saldo kredit" value={stats.credits} icon="✦" /></div>
+      {tab === "overview" ? <><div className="welcome-card"><div><span className="pill">● ADMIN CONSOLE</span><h2>Selamat datang di BOT RENNN</h2><p>Kelola pelanggan, saldo Rupiah, pembayaran, generator, dan aktivitas platform.</p></div><div className="welcome-orb">✧</div></div>
+        <div className="stats-grid"><Stat title="Total pelanggan" value={stats.users} icon="♙" /><Stat title="Top up menunggu" value={stats.pending} icon="◷" /><Stat title="Total pekerjaan video" value={stats.jobs} icon="▣" /><Stat title="Total saldo Rupiah" value={stats.credits} icon="✦" /></div>
         <div className="quick-grid"><button className="quick-card" onClick={() => setTab("users")}><b>♙</b><span>Kelola pelanggan</span><small>Tambah / kurangi kredit</small></button><button className="quick-card" onClick={() => setTab("topups")}><b>＋</b><span>Periksa top up</span><small>{number(stats.pending)} menunggu persetujuan</small></button><button className="quick-card" onClick={() => setTab("transactions")}><b>⇄</b><span>Riwayat kredit</span><small>Lihat seluruh transaksi</small></button><button className="quick-card" onClick={() => setTab("pricing")}><b>◇</b><span>Harga generator</span><small>Atur biaya penggunaan</small></button></div>
-        <div className="panel"><div className="panel-heading"><div><h3>Ringkasan sistem</h3><p>Data langsung dari database BOT RENNN.</p></div><button className="secondary-button" onClick={() => { void loadStats(); notify("Ringkasan diperbarui."); }}>↻ Perbarui</button></div><div className="summary-list"><div><span>Total permintaan top up</span><b>{number(stats.topups)}</b></div><div><span>Total transaksi kredit</span><b>{number(stats.transactions)}</b></div><div><span>Total saldo seluruh pelanggan</span><b>{number(stats.credits)} kredit</b></div></div></div>
+        <div className="panel"><div className="panel-heading"><div><h3>Ringkasan sistem</h3><p>Data langsung dari database BOT RENNN.</p></div><button className="secondary-button" onClick={() => { void loadStats(); notify("Ringkasan diperbarui."); }}>↻ Perbarui</button></div><div className="summary-list"><div><span>Total permintaan top up</span><b>{number(stats.topups)}</b></div><div><span>Total transaksi kredit</span><b>{number(stats.transactions)}</b></div><div><span>Total saldo seluruh pelanggan</span><b>Rp{number(stats.credits)}</b></div></div></div>
       </> : tab === "generator" ? <div className="panel feature-panel"><div className="feature-icon">✧</div><h2>Generator AI</h2><p>Panel ini menyiapkan pengelolaan pekerjaan video dan harga model. Mesin generasi belum dapat diaktifkan sebelum provider API, kredensial server, endpoint job, dan proses callback/polling ditentukan.</p><div className="info-box">Belum ada provider API yang dikonfigurasi. Tidak ada kredit yang akan dipotong untuk proses yang belum benar-benar dijalankan.</div><button className="primary-button" onClick={() => setTab("jobs")}>Lihat riwayat video</button></div>
       : tab === "users" ? <CustomersPanel rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable("users")} onAdd={r => openCredit(r,"add")} onSubtract={r => openCredit(r,"subtract")} onStatus={changeUserStatus} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} />
       : table ? <DataPanel table={table} rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable(tab)} onReviewTopup={reviewTopup} onEditPricing={editPricing} onEditSetting={editSetting} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} /> : null}
       <footer className="footer">BOT RENNN <span>•</span> Admin Console</footer>
     </section>
-    {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "add" ? "modal-kicker positive" : "modal-kicker negative"}>{creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "add" ? "Tambah kredit pelanggan" : "Kurangi kredit pelanggan"}</h2><p className="muted">{customerLabel(creditCustomer)} · Saldo saat ini <b>{number(walletBalance(creditCustomer))} kredit</b></p><form onSubmit={submitCredit} className="credit-form"><label>Jumlah kredit</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 100" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan kredit" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode === "add" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "add" ? "Tambah kredit" : "Kurangi kredit"}</button></div></form></section></div>}
+    {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "add" ? "modal-kicker positive" : "modal-kicker negative"}>{creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "add" ? "Tambah saldo Rupiah pelanggan" : "Kurangi saldo Rupiah pelanggan"}</h2><p className="muted">{customerLabel(creditCustomer)} · Saldo saat ini <b>Rp{number(walletBalance(creditCustomer))}</b></p><form onSubmit={submitCredit} className="credit-form"><label>Nominal Rupiah</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 10000" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan kredit" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode === "add" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "add" ? "Tambah kredit" : "Kurangi kredit"}</button></div></form></section></div>}
   </main>;
 }
 
@@ -252,7 +252,7 @@ function Stat({title,value,icon}:{title:string;value:number;icon:string}) { retu
 
 function CustomersPanel({rows,loading,search,onSearch,onRefresh,onAdd,onSubtract,onStatus,page,pageSize,total,onPage}:{rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onAdd:(r:Row)=>void;onSubtract:(r:Row)=>void;onStatus:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
   return <div className="panel data-panel"><div className="panel-heading"><div><h3>Daftar pelanggan</h3><p>Atur saldo setiap pelanggan secara langsung dan tercatat di riwayat transaksi.</p></div><button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari username Telegram atau ID pelanggan..." /><span>{number(total)} pelanggan</span></div>
-    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.display_name || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Belum terhubung Telegram"}</strong><small>{row.display_name ? "Nama: " + row.display_name + " · " : ""}<span title={row.id}>ID: {row.id}</span></small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO KREDIT</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah kredit</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi kredit</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
+    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.display_name || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Belum terhubung Telegram"}</strong><small>{row.display_name ? "Nama: " + row.display_name + " · " : ""}<span title={row.id}>ID: {row.id}</span></small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO RUPIAH</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah saldo</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi saldo</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
     <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage}/>
   </div>;
 }
