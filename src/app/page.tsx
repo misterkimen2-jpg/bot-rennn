@@ -131,18 +131,11 @@ export default function Home() {
     const { data, error } = await query;
     if (error) { setRows([]); notify("Gagal memuat data: " + error.message, "error"); }
     else {
-      const modelNames: Record<string, string> = {
-        wan3_ref_720p_30s: "WAN 3.0 R2V 30s 720p",
-        kling4_ref_720p__15s: "KLING 4 R2V 15s 720p",
-        happywan_ref_720p_30s: "Seedance 2.5 R2V 30s 720p",
-        happywan_ref_480p_30s: "Seedance 2.5 R2V 30s 480p",
-        happywan_ref_720p_45s: "HappyWan R2V 45s 720p",
-        happywan_ref_480p_45s: "HappyWan R2V 45s 480p",
-        happywan_480p_25s: "Happy WAN 25s 480p",
-        sd26_720p_30s: "New Seedance 2.6 30s 720p",
-        kling_30_std: "Motion Control 3.0 30s",
-        upscale_video: "Upscale Video"
-      };
+      const modelNames: Record<string, string> = {};
+      if (table === "generation_jobs") {
+        const { data: catalogRows } = await db.from("generation_pricing").select("model,label").eq("provider", "posbot");
+        for (const modelRow of catalogRows || []) modelNames[String(modelRow.model)] = String(modelRow.label || modelRow.model);
+      }
       const normalized = (data || []).map((r: Row) => {
         const account = table === "topup_requests" ? r.profiles : r;
         const telegram = account?.telegram_accounts;
