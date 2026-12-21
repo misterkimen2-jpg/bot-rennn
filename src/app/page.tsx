@@ -32,7 +32,7 @@ const columns: Record<string, string[]> = {
   generation_jobs: ["created_at", "user_id", "platform", "model_display_label", "prompt", "status", "credits_charged", "result_url", "error_message"],
   credit_transactions: ["created_at", "user_id", "transaction_type", "amount", "balance_after", "description"],
   platform_settings: ["key", "value", "description", "updated_at"],
-  telegram_accounts: ["telegram_username", "telegram_user_id", "user_id", "linked_at"]
+  telegram_accounts: ["telegram_first_name", "telegram_last_name", "telegram_username", "telegram_user_id", "user_id", "linked_at"]
 };
 const titles: Record<string, string> = {
   customer_name: "Pelanggan", user_id: "ID Pelanggan", amount_idr: "Nominal", credits_requested: "Saldo Rupiah masuk", model_display_label: "Nama model",
@@ -42,7 +42,7 @@ const titles: Record<string, string> = {
   credits_charged: "Biaya (Rp)", result_url: "Hasil", error_message: "Pesan error",
   transaction_type: "Jenis transaksi", amount: "Perubahan", balance_after: "Saldo akhir",
   description: "Keterangan", key: "Kunci", value: "Nilai", updated_at: "Diperbarui",
-  telegram_username: "Username Telegram", telegram_user_id: "ID Telegram", linked_at: "Terhubung",
+  telegram_first_name: "Nama depan Telegram", telegram_last_name: "Nama belakang Telegram", telegram_username: "Username Telegram", telegram_user_id: "ID Telegram", linked_at: "Terhubung",
   created_at: "Tanggal"
 };
 const money = (v: any) => "Rp" + Number(v || 0).toLocaleString("id-ID");
@@ -124,7 +124,7 @@ export default function Home() {
     if (!table) { setRows([]); return; }
     setLoading(true);
     let query: any;
-    if (table === "profiles") query = db.from(table).select("id,display_name,role,status,created_at,wallets(balance),telegram_accounts(telegram_username)").eq("role", "user").order("created_at", { ascending: false }).limit(500);
+    if (table === "profiles") query = db.from(table).select("id,display_name,role,status,created_at,wallets(balance),telegram_accounts(telegram_username,telegram_first_name,telegram_last_name)").eq("role", "user").order("created_at", { ascending: false }).limit(500);
     else if (table === "topup_requests") query = db.from(table).select("*,profiles!topup_requests_user_id_fkey(display_name,telegram_accounts(telegram_username))").order("created_at", { ascending: false }).limit(500);
     else if (table === "generation_pricing") query = db.from(table).select("*").order("credits_per_generation", { ascending: true }).limit(500);
     else query = db.from(table).select("*").order(table === "platform_settings" ? "key" : table === "telegram_accounts" ? "linked_at" : "created_at", { ascending: false }).limit(500);
@@ -141,10 +141,13 @@ export default function Home() {
         const telegram = account?.telegram_accounts;
         const telegramAccount = Array.isArray(telegram) ? telegram[0] : telegram;
         const username = telegramAccount?.telegram_username;
+        const firstName = telegramAccount?.telegram_first_name;
+        const lastName = telegramAccount?.telegram_last_name;
+        const telegramDisplayName = [firstName, lastName].filter(Boolean).join(" ").trim();
         const displayName = account?.display_name;
-        if (table === "topup_requests") return { ...r, customer_name: username ? (String(username).startsWith("@") ? username : "@" + username) : displayName || "Pelanggan" };
+        if (table === "topup_requests") return { ...r, customer_name: telegramDisplayName || displayName || (username ? (String(username).startsWith("@") ? username : "@" + username) : "Pelanggan") };
         if (table === "generation_jobs") return { ...r, model_display_label: modelNames[String(r.model || "")] || "Model lama" };
-        return { ...r, telegram_username: username || null };
+        return { ...r, telegram_username: username || null, telegram_first_name: firstName || null, telegram_last_name: lastName || null, telegram_display_name: telegramDisplayName || null };
       });
       setRows(normalized); setPage(1); setNotice("");
     }
@@ -225,11 +228,11 @@ export default function Home() {
     await runRpc("admin_save_platform_setting", { p_key: row.key, p_value: value, p_description: description }, "Pengaturan disimpan.");
   }
 
-  const customerLabel = (row: Row) => row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : row.display_name || "Tanpa username Telegram";
+  const customerLabel = (row: Row) => row.telegram_display_name || row.display_name || (row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Nama Telegram belum tersimpan");
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter(row => [row.display_name, row.telegram_username, row.customer_name, row.id, row.user_id, row.status, row.payment_reference, row.prompt, row.description, row.transaction_type, row.model, row.model_display_label].some(x => String(x ?? "").toLowerCase().includes(q)));
+    return rows.filter(row => [row.display_name, row.telegram_display_name, row.telegram_first_name, row.telegram_last_name, row.telegram_username, row.customer_name, row.id, row.user_id, row.status, row.payment_reference, row.prompt, row.description, row.transaction_type, row.model, row.model_display_label].some(x => String(x ?? "").toLowerCase().includes(q)));
   }, [rows, search]);
   const pagedRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
   const active = nav.find(item => item.id === tab)!;
@@ -260,7 +263,7 @@ function Stat({title,value,icon}:{title:string;value:number;icon:string}) { retu
 
 function CustomersPanel({rows,loading,search,onSearch,onRefresh,onAdd,onSubtract,onStatus,page,pageSize,total,onPage}:{rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onAdd:(r:Row)=>void;onSubtract:(r:Row)=>void;onStatus:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
   return <div className="panel data-panel"><div className="panel-heading"><div><h3>Daftar pelanggan</h3><p>Atur saldo setiap pelanggan secara langsung dan tercatat di riwayat transaksi.</p></div><button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari username Telegram atau ID pelanggan..." /><span>{number(total)} pelanggan</span></div>
-    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.display_name || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Belum terhubung Telegram"}</strong><small>{row.display_name ? "Nama: " + row.display_name + " · " : ""}<span title={row.id}>ID: {row.id}</span></small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO RUPIAH</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah saldo</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi saldo</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
+    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.telegram_display_name || row.display_name || row.telegram_username || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.telegram_display_name || row.display_name || (row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Nama Telegram belum tersimpan")}</strong><small>{row.telegram_username ? "@" + String(row.telegram_username).replace(/^@/, "") + " · " : ""}<span title={row.id}>ID: {row.id}</span></small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO RUPIAH</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah saldo</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi saldo</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
     <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage}/>
   </div>;
 }
