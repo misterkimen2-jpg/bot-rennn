@@ -28,7 +28,7 @@ const tableByTab: Partial<Record<TabKey, string>> = {
 };
 const columns: Record<string, string[]> = {
   topup_requests: ["created_at", "customer_name", "amount_idr", "credits_requested", "payment_method", "payment_reference", "proof_url", "status", "admin_note"],
-  generation_pricing: ["label", "model", "credits_per_generation", "enabled", "config"],
+  generation_pricing: ["provider", "label", "model", "credits_per_generation", "enabled", "config"],
   generation_jobs: ["created_at", "user_id", "platform", "model_display_label", "prompt", "status", "credits_charged", "result_url", "error_message"],
   credit_transactions: ["created_at", "user_id", "transaction_type", "amount", "balance_after", "description"],
   platform_settings: ["key", "value", "description", "updated_at"],
@@ -133,7 +133,7 @@ export default function Home() {
     else {
       const modelNames: Record<string, string> = {};
       if (table === "generation_jobs") {
-        const { data: catalogRows } = await db.from("generation_pricing").select("model,label").eq("provider", "posbot");
+        const { data: catalogRows } = await db.from("generation_pricing").select("model,label,provider");
         for (const modelRow of catalogRows || []) modelNames[String(modelRow.model)] = String(modelRow.label || modelRow.model);
       }
       const normalized = (data || []).map((r: Row) => {
