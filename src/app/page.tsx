@@ -4,13 +4,14 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 type Row = Record<string, any>;
-type TabKey = "overview" | "users" | "topups" | "generator" | "pricing" | "jobs" | "transactions" | "telegram" | "settings";
+type TabKey = "overview" | "users" | "topups" | "affiliate" | "generator" | "pricing" | "jobs" | "transactions" | "telegram" | "settings";
 type Profile = { id: string; display_name: string | null; role: string; status: string };
-type CreditMode = "add" | "subtract";
+type CreditMode = "add" | "subtract" | "topup";
 const nav: { id: TabKey; label: string; icon: string }[] = [
   { id: "overview", label: "Ringkasan", icon: "⌂" },
   { id: "users", label: "Pelanggan", icon: "♙" },
   { id: "topups", label: "Top Up", icon: "＋" },
+  { id: "affiliate", label: "Affiliate", icon: "🎁" },
   { id: "generator", label: "Generator AI", icon: "✧" },
   { id: "pricing", label: "Harga Generator", icon: "◇" },
   { id: "jobs", label: "Riwayat Video", icon: "▣" },
@@ -177,7 +178,8 @@ export default function Home() {
     return true;
   }
   function openCredit(row: Row, mode: CreditMode) {
-    setCreditCustomer(row); setCreditMode(mode); setCreditAmount(""); setCreditReason(mode === "add" ? "Penambahan saldo Rupiah oleh admin" : "Penyesuaian saldo Rupiah oleh admin");
+    setCreditCustomer(row); setCreditMode(mode); setCreditAmount("");
+    setCreditReason(mode === "topup" ? "Top-up manual dikonfirmasi admin" : mode === "add" ? "Penambahan saldo Rupiah oleh admin" : "Penyesuaian saldo Rupiah oleh admin");
   }
   async function submitCredit(event: FormEvent) {
     event.preventDefault();
@@ -186,14 +188,14 @@ export default function Home() {
     if (!Number.isSafeInteger(n) || n <= 0) { notify("Nominal Rupiah harus angka bulat lebih dari nol.", "error"); return; }
     if (creditMode === "subtract" && n > walletBalance(creditCustomer)) { notify("Saldo Rupiah pelanggan tidak mencukupi.", "error"); return; }
     setCreditSaving(true);
-    const { error } = await db!.rpc("admin_adjust_credits", {
-      p_user_id: creditCustomer.id, p_amount: creditMode === "add" ? n : -n,
-      p_description: creditReason.trim() || (creditMode === "add" ? "Penambahan saldo Rupiah admin" : "Pengurangan saldo Rupiah admin")
-    });
+    const description = creditReason.trim() || (creditMode === "topup" ? "Top-up manual dikonfirmasi admin" : creditMode === "add" ? "Penambahan saldo Rupiah admin" : "Pengurangan saldo Rupiah admin");
+    const result = creditMode === "topup"
+      ? await db!.rpc("admin_manual_topup", { p_user_id: creditCustomer.id, p_credits: n, p_description: description })
+      : await db!.rpc("admin_adjust_credits", { p_user_id: creditCustomer.id, p_amount: creditMode === "add" ? n : -n, p_description: description });
     setCreditSaving(false);
-    if (error) { notify(error.message, "error"); return; }
+    if (result.error) { notify(result.error.message, "error"); return; }
     setCreditCustomer(null);
-    notify(creditMode === "add" ? "Saldo Rupiah berhasil ditambahkan." : "Saldo Rupiah berhasil dikurangi.");
+    notify(creditMode === "topup" ? "Top-up manual dicatat, saldo ditambahkan, dan komisi referral diproses otomatis." : creditMode === "add" ? "Saldo Rupiah berhasil ditambahkan." : "Saldo Rupiah berhasil dikurangi.");
     await loadStats(); await loadTable("users");
   }
   async function changeUserStatus(row: Row) {
@@ -251,19 +253,158 @@ export default function Home() {
         <div className="quick-grid"><button className="quick-card" onClick={() => setTab("users")}><b>♙</b><span>Kelola pelanggan</span><small>Tambah / kurangi saldo Rupiah</small></button><button className="quick-card" onClick={() => setTab("topups")}><b>＋</b><span>Periksa top up</span><small>{number(stats.pending)} menunggu persetujuan</small></button><button className="quick-card" onClick={() => setTab("transactions")}><b>⇄</b><span>Riwayat Rupiah</span><small>Lihat seluruh transaksi</small></button><button className="quick-card" onClick={() => setTab("pricing")}><b>◇</b><span>Harga generator</span><small>Atur biaya penggunaan</small></button></div>
         <div className="panel"><div className="panel-heading"><div><h3>Ringkasan sistem</h3><p>Data langsung dari database BOT RENNN.</p></div><button className="secondary-button" onClick={() => { void loadStats(); notify("Ringkasan diperbarui."); }}>↻ Perbarui</button></div><div className="summary-list"><div><span>Total permintaan top up</span><b>{number(stats.topups)}</b></div><div><span>Total transaksi Rupiah</span><b>{number(stats.transactions)}</b></div><div><span>Total saldo seluruh pelanggan</span><b>Rp{number(stats.credits)}</b></div></div></div>
       </> : tab === "generator" ? <div className="panel feature-panel"><div className="feature-icon">✧</div><h2>Generator AI</h2><p>Panel ini menyiapkan pengelolaan pekerjaan video dan harga model. Mesin generasi belum dapat diaktifkan sebelum provider API, kredensial server, endpoint job, dan proses callback/polling ditentukan.</p><div className="info-box">Belum ada provider API yang dikonfigurasi. Tidak ada saldo Rupiah yang akan dipotong untuk proses yang belum benar-benar dijalankan.</div><button className="primary-button" onClick={() => setTab("jobs")}>Lihat riwayat video</button></div>
-      : tab === "users" ? <CustomersPanel rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable("users")} onAdd={r => openCredit(r,"add")} onSubtract={r => openCredit(r,"subtract")} onStatus={changeUserStatus} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} />
+      : tab === "users" ? <CustomersPanel rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable("users")} onAdd={r => openCredit(r,"add")} onManualTopup={r => openCredit(r,"topup")} onSubtract={r => openCredit(r,"subtract")} onStatus={changeUserStatus} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} />
+      : tab === "affiliate" ? <AffiliatePanel db={db} notify={notify} />
       : table ? <DataPanel table={table} rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable(tab)} onReviewTopup={reviewTopup} onEditPricing={editPricing} onEditSetting={editSetting} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} /> : null}
       <footer className="footer">BOT RENNN <span>•</span> Admin Console</footer>
     </section>
-    {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "add" ? "modal-kicker positive" : "modal-kicker negative"}>{creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "add" ? "Tambah saldo Rupiah pelanggan" : "Kurangi saldo Rupiah pelanggan"}</h2><p className="muted">{customerLabel(creditCustomer)} · Saldo saat ini <b>Rp{number(walletBalance(creditCustomer))}</b></p><form onSubmit={submitCredit} className="credit-form"><label>Nominal Rupiah</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 10000" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan saldo" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode === "add" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "add" ? "Tambah saldo" : "Kurangi saldo"}</button></div></form></section></div>}
+    {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "subtract" ? "modal-kicker negative" : "modal-kicker positive"}>{creditMode === "topup" ? "TOP-UP MANUAL" : creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "topup" ? "Catat top-up manual pelanggan" : creditMode === "add" ? "Tambah saldo Rupiah pelanggan" : "Kurangi saldo Rupiah pelanggan"}</h2><p className="muted">{customerLabel(creditCustomer)} · Saldo saat ini <b>Rp{number(walletBalance(creditCustomer))}</b></p><form onSubmit={submitCredit} className="credit-form"><label>Nominal Rupiah</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 10000" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan saldo" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode !== "subtract" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "topup" ? "Konfirmasi top-up" : creditMode === "add" ? "Tambah saldo" : "Kurangi saldo"}</button></div></form></section></div>}
   </main>;
+}
+
+
+function AffiliatePanel({db,notify}:{db:SupabaseClient|null;notify:(message:string,type?:"success"|"error")=>void}) {
+  const [loading,setLoading]=useState(true);
+  const [accounts,setAccounts]=useState<Row[]>([]);
+  const [commissions,setCommissions]=useState<Row[]>([]);
+  const [referrals,setReferrals]=useState<Row[]>([]);
+  const [withdrawals,setWithdrawals]=useState<Row[]>([]);
+  const [enabled,setEnabled]=useState(true);
+  const [percent,setPercent]=useState("10");
+  const [contact,setContact]=useState("Renovt");
+  const [selectedAffiliate,setSelectedAffiliate]=useState("");
+  const [payoutAmount,setPayoutAmount]=useState("");
+  const [payoutNote,setPayoutNote]=useState("Pencairan komisi affiliate");
+  const [saving,setSaving]=useState(false);
+
+  async function load() {
+    if(!db) return;
+    setLoading(true);
+    const [a,c,r,w,s] = await Promise.all([
+      db.from("affiliate_accounts").select("user_id,referral_code,status,balance,total_earned,total_paid,created_at").order("created_at",{ascending:false}).limit(500),
+      db.from("affiliate_commissions").select("id,affiliate_user_id,referred_user_id,topup_credits,commission_amount,commission_percent,status,created_at").order("created_at",{ascending:false}).limit(300),
+      db.from("affiliate_referrals").select("id,referrer_user_id,referred_user_id,referral_code,created_at").order("created_at",{ascending:false}).limit(500),
+      db.from("affiliate_withdrawals").select("id,affiliate_user_id,amount,status,admin_note,created_at,paid_at").order("created_at",{ascending:false}).limit(200),
+      db.from("affiliate_settings").select("enabled,commission_percent,contact_username").eq("key","program").maybeSingle()
+    ]);
+    const error = a.error || c.error || r.error || w.error || s.error;
+    if(error) { notify("Gagal memuat data affiliate: "+error.message,"error"); setLoading(false); return; }
+    const ids = [...new Set([
+      ...(a.data||[]).map((x:Row)=>x.user_id),
+      ...(c.data||[]).flatMap((x:Row)=>[x.affiliate_user_id,x.referred_user_id]),
+      ...(r.data||[]).flatMap((x:Row)=>[x.referrer_user_id,x.referred_user_id]),
+      ...(w.data||[]).map((x:Row)=>x.affiliate_user_id)
+    ])];
+    const [profiles,tg] = ids.length ? await Promise.all([
+      db.from("profiles").select("id,display_name").in("id",ids),
+      db.from("telegram_accounts").select("user_id,telegram_username,telegram_user_id").in("user_id",ids)
+    ]) : [{data:[],error:null},{data:[],error:null}];
+    if(profiles.error || tg.error) notify("Data username affiliate gagal dimuat.","error");
+    const profileMap = new Map((profiles.data||[]).map((x:Row)=>[x.id,x]));
+    const telegramMap = new Map((tg.data||[]).map((x:Row)=>[x.user_id,x]));
+    const label = (id:string) => {
+      const t:any=telegramMap.get(id); const p:any=profileMap.get(id);
+      return t?.telegram_username ? "@"+String(t.telegram_username).replace(/^@/,"") : p?.display_name || id.slice(0,8);
+    };
+    setAccounts((a.data||[]).map((x:Row)=>({...x,customer_label:label(x.user_id),telegram_user_id:(telegramMap.get(x.user_id) as any)?.telegram_user_id})));
+    setCommissions((c.data||[]).map((x:Row)=>({...x,affiliate_label:label(x.affiliate_user_id),referral_label:label(x.referred_user_id)})));
+    setReferrals((r.data||[]).map((x:Row)=>({...x,affiliate_label:label(x.referrer_user_id),referral_label:label(x.referred_user_id)})));
+    setWithdrawals((w.data||[]).map((x:Row)=>({...x,affiliate_label:label(x.affiliate_user_id)})));
+    if(s.data) { setEnabled(s.data.enabled); setPercent(String(s.data.commission_percent)); setContact(s.data.contact_username || "Renovt"); }
+    if(!selectedAffiliate && (a.data||[]).length) setSelectedAffiliate(a.data[0].user_id);
+    setLoading(false);
+  }
+  useEffect(()=>{ void load(); },[db]);
+
+  async function saveSettings(event:FormEvent) {
+    event.preventDefault();
+    const n=Number(percent);
+    if(!Number.isFinite(n)||n<0||n>100){notify("Persentase komisi harus 0–100.","error");return;}
+    setSaving(true);
+    const {error}=await db!.rpc("admin_update_affiliate_settings",{p_enabled:enabled,p_commission_percent:n,p_contact_username:contact});
+    setSaving(false);
+    if(error){notify(error.message,"error");return;}
+    notify("Pengaturan affiliate berhasil disimpan.");
+    await load();
+  }
+  async function toggleStatus(row:Row) {
+    const next=row.status==="active"?"disabled":"active";
+    const {error}=await db!.rpc("admin_set_affiliate_status",{p_affiliate_user_id:row.user_id,p_status:next});
+    if(error){notify(error.message,"error");return;}
+    notify("Status affiliate diperbarui.");
+    await load();
+  }
+  async function recordPayout(event:FormEvent) {
+    event.preventDefault();
+    const amount=Number(payoutAmount);
+    if(!selectedAffiliate || !Number.isSafeInteger(amount) || amount<=0){notify("Pilih affiliate dan masukkan nominal pencairan yang valid.","error");return;}
+    setSaving(true);
+    const {error}=await db!.rpc("admin_record_affiliate_payout",{p_affiliate_user_id:selectedAffiliate,p_amount:amount,p_note:payoutNote});
+    setSaving(false);
+    if(error){notify(error.message,"error");return;}
+    setPayoutAmount("");
+    notify("Pencairan dicatat dan saldo affiliate dikurangi.");
+    await load();
+  }
+
+  const totalBalance=accounts.reduce((n,x)=>n+Number(x.balance||0),0);
+  const totalEarned=accounts.reduce((n,x)=>n+Number(x.total_earned||0),0);
+  const totalPaid=accounts.reduce((n,x)=>n+Number(x.total_paid||0),0);
+  return <div className="affiliate-admin">
+    <div className="stats-grid">
+      <Stat title="Total affiliate" value={accounts.length} icon="🎁"/>
+      <Stat title="Total referral" value={referrals.length} icon="👥"/>
+      <Stat title="Total komisi dihasilkan" value={totalEarned} icon="✦"/>
+      <Stat title="Saldo belum dicairkan" value={totalBalance} icon="💰"/>
+    </div>
+    <section className="panel">
+      <div className="panel-heading"><div><h3>Pengaturan program affiliate</h3><p>Komisi otomatis dihitung setelah top-up referral berhasil dikonfirmasi.</p></div><button className="secondary-button" onClick={()=>void load()}>↻ Muat ulang</button></div>
+      <form className="credit-form" onSubmit={saveSettings}>
+        <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Aktifkan program affiliate</label>
+        <label>Persentase komisi</label><input type="number" min="0" max="100" step="0.01" value={percent} onChange={e=>setPercent(e.target.value)} required/>
+        <label>Username admin pencairan/top-up</label><input value={contact} onChange={e=>setContact(e.target.value.replace(/^@/,""))} maxLength={32} required/>
+        <button className="primary-button" disabled={saving}>{saving?"Menyimpan...":"Simpan pengaturan affiliate"}</button>
+      </form>
+    </section>
+    <section className="panel">
+      <div className="panel-heading"><div><h3>Daftar affiliate</h3><p>Referral permanen, saldo komisi, dan riwayat pencairan.</p></div></div>
+      {loading?<div className="empty-state">Memuat data affiliate...</div>:accounts.length===0?<div className="empty-state">Belum ada pelanggan yang mengaktifkan affiliate.</div>:
+        <div className="customer-list">{accounts.map(row=><article className="customer-card" key={row.user_id}>
+          <div className="customer-main"><div className="customer-meta"><strong>{row.customer_label}</strong><small>Kode: <b>{row.referral_code}</b> · ID Telegram: {row.telegram_user_id||"—"}</small><span className={row.status==="active"?"status-badge active":"status-badge muted-status"}>{row.status}</span></div>
+            <div className="customer-balance"><small>SALDO KOMISI</small><b>{money(row.balance)}</b><small>Total: {money(row.total_earned)}</small></div></div>
+          <div className="customer-actions"><button className="secondary-button" onClick={()=>{setSelectedAffiliate(row.user_id);notify("Affiliate dipilih untuk pencairan.");}}>Pilih pencairan</button><button className={row.status==="active"?"danger-button":"primary-button"} onClick={()=>void toggleStatus(row)}>{row.status==="active"?"Nonaktifkan":"Aktifkan"}</button></div>
+        </article>)}</div>}
+    </section>
+    <section className="panel">
+      <div className="panel-heading"><div><h3>Catat pencairan manual</h3><p>Affiliate menghubungi admin @Renovt; admin membayar lalu mencatat pencairan di sini.</p></div></div>
+      <form className="credit-form" onSubmit={recordPayout}>
+        <label>Pilih affiliate</label><select value={selectedAffiliate} onChange={e=>setSelectedAffiliate(e.target.value)} required><option value="">Pilih akun affiliate</option>{accounts.map(x=><option key={x.user_id} value={x.user_id}>{x.customer_label} — saldo {money(x.balance)}</option>)}</select>
+        <label>Nominal pencairan</label><input type="number" min="1" step="1" value={payoutAmount} onChange={e=>setPayoutAmount(e.target.value)} placeholder="Contoh: 50000" required/>
+        <label>Catatan admin</label><input value={payoutNote} onChange={e=>setPayoutNote(e.target.value)} maxLength={500}/>
+        <button className="primary-button" disabled={saving||!accounts.length}>{saving?"Memproses...":"Catat pencairan"}</button>
+      </form>
+    </section>
+    <section className="panel">
+      <div className="panel-heading"><div><h3>Riwayat komisi terbaru</h3><p>Komisi QRIS dan top-up manual yang sudah diverifikasi.</p></div></div>
+      {commissions.length===0?<div className="empty-state">Belum ada komisi.</div>:<div className="summary-list">{commissions.slice(0,30).map(x=><div key={x.id}><span>{x.affiliate_label} ← {x.referral_label}<br/><small>{date(x.created_at)} · Top-up {money(x.topup_credits)} · {x.commission_percent}%</small></span><b>{money(x.commission_amount)}</b></div>)}</div>}
+    </section>
+    <section className="panel">
+      <div className="panel-heading"><div><h3>Riwayat referral</h3><p>Pelanggan yang sudah terikat secara permanen.</p></div></div>
+      {referrals.length===0?<div className="empty-state">Belum ada referral.</div>:<div className="summary-list">{referrals.slice(0,30).map(x=><div key={x.id}><span>{x.affiliate_label} mengundang {x.referral_label}<br/><small>{date(x.created_at)}</small></span><b>Terikat</b></div>)}</div>}
+    </section>
+    <section className="panel">
+      <div className="panel-heading"><div><h3>Riwayat pencairan</h3><p>Catatan pembayaran komisi oleh admin.</p></div></div>
+      {withdrawals.length===0?<div className="empty-state">Belum ada pencairan.</div>:<div className="summary-list">{withdrawals.slice(0,30).map(x=><div key={x.id}><span>{x.affiliate_label}<br/><small>{date(x.paid_at)} · {x.admin_note||"Tanpa catatan"}</small></span><b>{money(x.amount)}</b></div>)}</div>}
+    </section>
+    <div className="info-box">Kontak admin pelanggan: <a href={"https://t.me/"+contact} target="_blank" rel="noreferrer">@{contact}</a>. Komisi dihitung dari nominal kredit top-up, bukan biaya tambahan QRIS. POSBOT tidak disentuh.</div>
+  </div>;
 }
 
 function Stat({title,value,icon}:{title:string;value:number;icon:string}) { return <div className="stat-card"><div className="stat-top"><span>{title}</span><b>{icon}</b></div><strong>{number(value)}</strong><small>Data database</small></div>; }
 
-function CustomersPanel({rows,loading,search,onSearch,onRefresh,onAdd,onSubtract,onStatus,page,pageSize,total,onPage}:{rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onAdd:(r:Row)=>void;onSubtract:(r:Row)=>void;onStatus:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
+function CustomersPanel({rows,loading,search,onSearch,onRefresh,onAdd,onManualTopup,onSubtract,onStatus,page,pageSize,total,onPage}:{rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onAdd:(r:Row)=>void;onManualTopup:(r:Row)=>void;onSubtract:(r:Row)=>void;onStatus:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
   return <div className="panel data-panel"><div className="panel-heading"><div><h3>Daftar pelanggan</h3><p>Atur saldo setiap pelanggan secara langsung dan tercatat di riwayat transaksi.</p></div><button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari username Telegram atau ID pelanggan..." /><span>{number(total)} pelanggan</span></div>
-    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.telegram_display_name || row.display_name || row.telegram_username || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.telegram_display_name || row.display_name || (row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Nama Telegram belum tersimpan")}</strong><small>{row.telegram_username ? "@" + String(row.telegram_username).replace(/^@/, "") + " · " : ""}<span title={row.id}>ID: {row.id}</span></small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO RUPIAH</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah saldo</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi saldo</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
+    {loading ? <div className="empty-state">Memuat pelanggan...</div> : rows.length === 0 ? <div className="empty-state">Belum ada pelanggan yang cocok.</div> : <div className="customer-list">{rows.map(row=><article className="customer-card" key={row.id}><div className="customer-main"><div className="customer-avatar">{(row.telegram_display_name || row.display_name || row.telegram_username || "P").slice(0,1).toUpperCase()}</div><div className="customer-meta"><strong>{row.telegram_display_name || row.display_name || (row.telegram_username ? (String(row.telegram_username).startsWith("@") ? row.telegram_username : "@" + row.telegram_username) : "Nama Telegram belum tersimpan")}</strong><small>{row.telegram_username ? "@" + String(row.telegram_username).replace(/^@/, "") + " · " : ""}<span title={row.id}>ID: {row.id}</span></small><span className={row.status === "active" ? "status-badge active" : "status-badge muted-status"}>{row.status}</span></div><div className="customer-balance"><small>SALDO RUPIAH</small><b>{number(walletBalance(row))}</b></div></div><div className="customer-actions"><button className="add-credit-btn" onClick={()=>onAdd(row)}>＋ Tambah saldo</button><button className="primary-button" onClick={()=>onManualTopup(row)}>💳 Top-up manual</button><button className="subtract-credit-btn" onClick={()=>onSubtract(row)}>− Kurangi saldo</button><button className="secondary-button status-action" onClick={()=>onStatus(row)}>Ubah status</button></div><small className="customer-date">Bergabung {date(row.created_at)}</small></article>)}</div>}
     <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage}/>
   </div>;
 }
