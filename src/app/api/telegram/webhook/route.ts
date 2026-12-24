@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  if (url.pathname.endsWith("/status")) {
+  if (url.searchParams.get("status") === "1") {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!token) return Response.json({ ok: false, error: "Bot token belum dikonfigurasi." }, { status: 503 });
     try {
