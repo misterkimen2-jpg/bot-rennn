@@ -137,7 +137,7 @@ const APPROVED_VIDEO_MODEL_IDS = new Set([
   "upscale_video"
 ]);
 
-async function getPricedVideoCatalog(): Promise<Array<CatalogModel & { price: number; label: string; config: any }>> {
+async function getPricedVideoCatalog(): Promise<Array<{ id: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }>> {
   // Admin pricing rows are the allowlist; all other PosBot models stay hidden.
   const { data, error } = await db.from("generation_pricing")
     .select("provider,model,label,credits_per_generation,enabled,config")
