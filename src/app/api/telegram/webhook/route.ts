@@ -3,7 +3,30 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  if (url.pathname.endsWith("/status")) {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) return Response.json({ ok: false, error: "Bot token belum dikonfigurasi." }, { status: 503 });
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok || !data.ok) return Response.json({ ok: false, error: data.description || "Gagal membaca status Telegram." }, { status: 502 });
+      const info = data.result || {};
+      return Response.json({
+        ok: true,
+        service: "BOT RENNN Telegram webhook status",
+        webhook_url: info.url || "",
+        is_kosting: String(info.url || "").startsWith("https://bot-rennn.kosting.my.id/"),
+        pending_update_count: info.pending_update_count ?? 0,
+        last_error_date: info.last_error_date ?? null,
+        last_error_message: info.last_error_message ?? null,
+        allowed_updates: info.allowed_updates ?? []
+      });
+    } catch {
+      return Response.json({ ok: false, error: "Tidak dapat menghubungi Telegram API." }, { status: 502 });
+    }
+  }
   return Response.json({ ok: true, service: "BOT RENNN Telegram webhook", status: "ready" });
 }
 
