@@ -1156,7 +1156,13 @@ async function smlMedia(m:any,s:any){
  if(kind==="video"&&(f==="seedance_vip"||f==="seedance_flash")&&(duration>30||d.videos.reduce((a:number,x:any)=>a+Number(x.duration||0),0)+duration>30))return send(m.chat.id,"Total video referensi Seedance maksimal 30 detik.",wzCancel);
  const marker="tgfile:"+kind+":"+fid;
  if(kind==="image")d.images.push(marker);else if(kind==="video")d.videos.push({marker,duration});else d.audios.push({marker,duration});if(!Array.isArray(d.media_order))d.media_order=[];d.media_order.push(kind);const kindLabel=kind==="image"?"Foto":kind==="video"?"Video":"Audio";const count=kind==="image"?d.images.length:kind==="video"?d.videos.length:d.audios.length;d.last_media_notice=kindLabel+" referensi diterima ("+count+" tersimpan).";
- s.state.data=d;\n // Pindahkan panel upload ke bawah media terbaru agar tombol selalu berada setelah foto/video/audio.\n const previousPanel=Number(s.state.message_id||0);\n if(previousPanel){try{await telegram("deleteMessage",{chat_id:m.chat.id,message_id:previousPanel});}catch(e){console.warn("[SML_MEDIA] panel lama tidak dapat dihapus:",String(e));}}\n s.state.message_id=null;\n await smlPut(Number(m.from.id),m.chat.id,s.user_id,s.model_id,s.step,s.state);\n return smlRender(m.chat.id,m.from,s,"media");
+ s.state.data=d;
+ // Pindahkan panel upload ke bawah media terbaru.
+ const previousPanel=Number(s.state.message_id||0);
+ if(previousPanel){try{await telegram("deleteMessage",{chat_id:m.chat.id,message_id:previousPanel});}catch(e){console.warn("[SML_MEDIA] panel lama tidak dapat dihapus:",String(e));}}
+ s.state.message_id=null;
+ await smlPut(Number(m.from.id),m.chat.id,s.user_id,s.model_id,s.step,s.state);
+ return smlRender(m.chat.id,m.from,s,"media");
 }
 async function smlTextInput(m:any,s:any,textOverride?:string,isFile=false){
  const value=String(textOverride??m.text??"");
