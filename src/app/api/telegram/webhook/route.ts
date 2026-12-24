@@ -5,6 +5,38 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
+  if (url.searchParams.get("setup") === "1") {
+    const setupKey = process.env.TELEGRAM_WEBHOOK_SETUP_KEY;
+    if (!setupKey || url.searchParams.get("key") !== setupKey) {
+      return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    }
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    if (!token || !secret) {
+      return Response.json({ ok: false, error: "Konfigurasi webhook belum lengkap." }, { status: 503 });
+    }
+    const webhookUrl = process.env.TELEGRAM_WEBHOOK_URL || "https://bot-rennn.kosting.my.id/api/telegram/webhook";
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: webhookUrl,
+          secret_token: secret,
+          allowed_updates: ["message", "callback_query"],
+          drop_pending_updates: false
+        }),
+        cache: "no-store"
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        return Response.json({ ok: false, error: data.description || "Telegram menolak pengaturan webhook." }, { status: 502 });
+      }
+      return Response.json({ ok: true, webhook_set: true, webhook_url: webhookUrl });
+    } catch {
+      return Response.json({ ok: false, error: "Tidak dapat menghubungi Telegram API." }, { status: 502 });
+    }
+  }
   if (url.searchParams.get("status") === "1") {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!token) return Response.json({ ok: false, error: "Bot token belum dikonfigurasi." }, { status: 503 });
