@@ -71,6 +71,9 @@ export default function Home() {
   const [creditAmount, setCreditAmount] = useState("");
   const [creditReason, setCreditReason] = useState("");
   const [creditSaving, setCreditSaving] = useState(false);
+  const [pricingEditor, setPricingEditor] = useState<Row | null>(null);
+  const [pricingAmount, setPricingAmount] = useState("");
+  const [pricingSaving, setPricingSaving] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
@@ -239,6 +242,37 @@ export default function Home() {
     notify("Model " + (next ? "diaktifkan" : "dinonaktifkan") + ". Harga dan konfigurasi tetap tersimpan.");
     await loadTable("pricing");
   }
+  function openPriceEditor(row: Row) {
+    setPricingEditor(row);
+    setPricingAmount(String(row.credits_per_generation ?? ""));
+  }
+  async function savePriceEditor(event: FormEvent) {
+    event.preventDefault();
+    if (!db || !pricingEditor) return;
+    const amount = Number(pricingAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      notify("Harga harus berupa angka bulat lebih dari 0 Rupiah.", "error");
+      return;
+    }
+    setPricingSaving(true);
+    const { error } = await db.rpc("admin_save_generation_pricing", {
+      p_id: pricingEditor.id,
+      p_provider: pricingEditor.provider,
+      p_model: pricingEditor.model,
+      p_label: pricingEditor.label,
+      p_credits: amount,
+      p_enabled: Boolean(pricingEditor.enabled),
+      p_config: pricingEditor.config || {}
+    });
+    setPricingSaving(false);
+    if (error) {
+      notify("Harga gagal disimpan: " + error.message, "error");
+      return;
+    }
+    setPricingEditor(null);
+    notify("Harga " + (pricingEditor.label || pricingEditor.model) + " berhasil diperbarui menjadi " + money(amount) + ". Bot Telegram akan mengikuti harga terbaru.");
+    await loadTable("pricing");
+  }
   async function editSetting(row: Row) {
     const raw = window.prompt("Nilai pengaturan (JSON)", JSON.stringify(row.value ?? {})); if (raw === null) return;
     let value: any; try { value = JSON.parse(raw); } catch { notify("Format JSON tidak valid.", "error"); return; }
@@ -271,9 +305,10 @@ export default function Home() {
       </> : tab === "generator" ? <div className="panel feature-panel"><div className="feature-icon">✧</div><h2>Generator AI</h2><p>Panel ini menyiapkan pengelolaan pekerjaan video dan harga model. Mesin generasi belum dapat diaktifkan sebelum provider API, kredensial server, endpoint job, dan proses callback/polling ditentukan.</p><div className="info-box">Belum ada provider API yang dikonfigurasi. Tidak ada saldo Rupiah yang akan dipotong untuk proses yang belum benar-benar dijalankan.</div><button className="primary-button" onClick={() => setTab("jobs")}>Lihat riwayat video</button></div>
       : tab === "users" ? <CustomersPanel rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable("users")} onAdd={r => openCredit(r,"add")} onManualTopup={r => openCredit(r,"topup")} onSubtract={r => openCredit(r,"subtract")} onStatus={changeUserStatus} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} />
       : tab === "affiliate" ? <AffiliatePanel db={db} notify={notify} />
-      : table ? <DataPanel table={table} rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable(tab)} onReviewTopup={reviewTopup} onEditPricing={editPricing} onTogglePricing={togglePricing} onEditSetting={editSetting} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} /> : null}
+      : table ? <DataPanel table={table} rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable(tab)} onReviewTopup={reviewTopup} onEditPricing={editPricing} onEditPrice={openPriceEditor} onTogglePricing={togglePricing} onEditSetting={editSetting} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} /> : null}
       <footer className="footer">BOT RENNN <span>•</span> Admin Console</footer>
     </section>
+    {pricingEditor && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !pricingSaving) setPricingEditor(null); }}><section className="credit-modal"><button className="modal-close" type="button" onClick={() => setPricingEditor(null)} disabled={pricingSaving}>×</button><span className="modal-kicker positive">ATUR HARGA MODEL</span><h2>Ubah harga generator</h2><p className="muted">{pricingEditor.label || pricingEditor.model} · Provider: {pricingEditor.provider}</p><form onSubmit={savePriceEditor} className="credit-form"><label>Harga per generasi (Rupiah)</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 11000" value={pricingAmount} onChange={e => setPricingAmount(e.target.value)} required /><p className="muted">Harga baru akan digunakan bot Telegram setelah berhasil disimpan. Status aktif/nonaktif dan konfigurasi model tidak berubah.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setPricingEditor(null)} disabled={pricingSaving}>Batal</button><button className="primary-button" disabled={pricingSaving}>{pricingSaving ? "Menyimpan..." : "Simpan harga"}</button></div></form></section></div>}
     {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "subtract" ? "modal-kicker negative" : "modal-kicker positive"}>{creditMode === "topup" ? "TOP-UP MANUAL" : creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "topup" ? "Catat top-up manual pelanggan" : creditMode === "add" ? "Tambah saldo Rupiah pelanggan" : "Kurangi saldo Rupiah pelanggan"}</h2><p className="muted">{customerLabel(creditCustomer)} · Saldo saat ini <b>Rp{number(walletBalance(creditCustomer))}</b></p><form onSubmit={submitCredit} className="credit-form"><label>Nominal Rupiah</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 10000" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan saldo" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode !== "subtract" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "topup" ? "Konfirmasi top-up" : creditMode === "add" ? "Tambah saldo" : "Kurangi saldo"}</button></div></form></section></div>}
   </main>;
 }
@@ -425,10 +460,10 @@ function CustomersPanel({rows,loading,search,onSearch,onRefresh,onAdd,onManualTo
   </div>;
 }
 
-function DataPanel({table,rows,loading,search,onSearch,onRefresh,onReviewTopup,onEditPricing,onTogglePricing,onEditSetting,page,pageSize,total,onPage}:{table:string;rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onReviewTopup:(r:Row,a:"approved"|"rejected")=>void;onEditPricing:(r?:Row)=>void;onTogglePricing:(r:Row)=>void;onEditSetting:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
+function DataPanel({table,rows,loading,search,onSearch,onRefresh,onReviewTopup,onEditPricing,onEditPrice,onTogglePricing,onEditSetting,page,pageSize,total,onPage}:{table:string;rows:Row[];loading:boolean;search:string;onSearch:(v:string)=>void;onRefresh:()=>void;onReviewTopup:(r:Row,a:"approved"|"rejected")=>void;onEditPricing:(r?:Row)=>void;onEditPrice:(r:Row)=>void;onTogglePricing:(r:Row)=>void;onEditSetting:(r:Row)=>void;page:number;pageSize:number;total:number;onPage:(p:number)=>void}) {
   const label:Record<string,string>={topup_requests:"Permintaan top up",generation_pricing:"Harga model generator",generation_jobs:"Riwayat video",credit_transactions:"Riwayat transaksi Rupiah",telegram_accounts:"Akun Telegram",platform_settings:"Pengaturan platform"};
   return <div className="panel data-panel"><div className="panel-heading"><div><h3>{label[table]||"Data"}</h3><p>{table === "generation_pricing" ? "Hanya model yang diaktifkan di sini yang akan ditampilkan di Telegram. Konfigurasi JSON menyimpan input, batas media, dan spesifikasi output." : "Kelola dan pantau data terbaru dari database."}</p></div><div className="heading-actions">{table==="generation_pricing"&&<button className="primary-button" onClick={()=>onEditPricing()}>＋ Tambah model</button>}<button className="secondary-button" onClick={onRefresh}>↻ Muat ulang</button></div></div><div className="table-toolbar"><input value={search} onChange={e=>onSearch(e.target.value)} placeholder="Cari data..." /><span>{number(total)} data</span></div>
-    {loading ? <div className="empty-state">Memuat data...</div> : rows.length===0 ? <div className="empty-state">Belum ada data.</div> : <div className="table-wrap"><table><thead><tr>{columns[table].map(c=><th key={c}>{titles[c]||c}</th>)}<th>Aksi</th></tr></thead><tbody>{rows.map(row=><tr key={row.id||row.key}><td>{date(row.created_at)}</td>{columns[table].filter(c=>c!=="created_at").map(c=><td key={c}>{c==="amount_idr"?money(row[c]):c==="proof_url"&&row[c]?<a href={row[c]} target="_blank" rel="noreferrer">Lihat bukti ↗</a>:c==="result_url"&&row[c]?<a href={row[c]} target="_blank" rel="noreferrer">Buka hasil ↗</a>:c==="value"||c==="config"?<span className="truncate-cell">{val(row[c])}</span>:c==="prompt"||c==="error_message"?<span className="truncate-cell">{val(row[c])}</span>:c==="enabled"?<span className={row[c]?"status-badge active":"status-badge muted-status"}>{row[c]?"Aktif":"Nonaktif"}</span>:c==="status"?<span className={"status-badge "+(row[c]==="approved"||row[c]==="completed"||row[c]==="active"?"active":row[c]==="pending"?"pending":"muted-status")}>{val(row[c])}</span>:val(row[c])}</td>)}<td><div className="row-actions">{table==="topup_requests"&&row.status==="pending"&&<><button className="mini-button approve" onClick={()=>onReviewTopup(row,"approved")}>Setujui</button><button className="mini-button reject" onClick={()=>onReviewTopup(row,"rejected")}>Tolak</button></>}{table==="generation_pricing"&&<><button className="mini-button" onClick={()=>onTogglePricing(row)}>{row.enabled?"Nonaktifkan":"Aktifkan"}</button><button className="mini-button" onClick={()=>onEditPricing(row)}>Edit</button></>}{table==="platform_settings"&&<button className="mini-button" onClick={()=>onEditSetting(row)}>Edit</button>}{table!=="topup_requests"&&table!=="generation_pricing"&&table!=="platform_settings"&&<span className="muted-cell">—</span>}</div></td></tr>)}</tbody></table></div>}
+    {loading ? <div className="empty-state">Memuat data...</div> : rows.length===0 ? <div className="empty-state">Belum ada data.</div> : <div className="table-wrap"><table><thead><tr>{columns[table].map(c=><th key={c}>{titles[c]||c}</th>)}<th>Aksi</th></tr></thead><tbody>{rows.map(row=><tr key={row.id||row.key}><td>{date(row.created_at)}</td>{columns[table].filter(c=>c!=="created_at").map(c=><td key={c}>{c==="amount_idr"?money(row[c]):c==="proof_url"&&row[c]?<a href={row[c]} target="_blank" rel="noreferrer">Lihat bukti ↗</a>:c==="result_url"&&row[c]?<a href={row[c]} target="_blank" rel="noreferrer">Buka hasil ↗</a>:c==="value"||c==="config"?<span className="truncate-cell">{val(row[c])}</span>:c==="prompt"||c==="error_message"?<span className="truncate-cell">{val(row[c])}</span>:c==="enabled"?<span className={row[c]?"status-badge active":"status-badge muted-status"}>{row[c]?"Aktif":"Nonaktif"}</span>:c==="status"?<span className={"status-badge "+(row[c]==="approved"||row[c]==="completed"||row[c]==="active"?"active":row[c]==="pending"?"pending":"muted-status")}>{val(row[c])}</span>:val(row[c])}</td>)}<td><div className="row-actions">{table==="topup_requests"&&row.status==="pending"&&<><button className="mini-button approve" onClick={()=>onReviewTopup(row,"approved")}>Setujui</button><button className="mini-button reject" onClick={()=>onReviewTopup(row,"rejected")}>Tolak</button></>}{table==="generation_pricing"&&<><button className="mini-button" onClick={()=>onEditPrice(row)}>Ubah harga</button><button className="mini-button" onClick={()=>onTogglePricing(row)}>{row.enabled?"Nonaktifkan":"Aktifkan"}</button><button className="mini-button" onClick={()=>onEditPricing(row)}>Edit konfigurasi</button></>}{table==="platform_settings"&&<button className="mini-button" onClick={()=>onEditSetting(row)}>Edit</button>}{table!=="topup_requests"&&table!=="generation_pricing"&&table!=="platform_settings"&&<span className="muted-cell">—</span>}</div></td></tr>)}</tbody></table></div>}
     <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage}/>
   </div>;
 }
