@@ -1056,16 +1056,20 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
   text="🎬 <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\nPilih resolusi:";
   kb={inline_keyboard:rows.map((r:any)=>[{text:String(r.config.resolution).toUpperCase()+" · Rp"+Number(r.credits_per_generation).toLocaleString("id-ID"),callback_data:"sml_res_"+r.model}]).concat([[{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
  }else if(s.step==="duration"){
-  const opts=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[];
-  text="⏱️ <b>PILIH DURASI</b>\nResolusi: "+wzEsc(s.state.config.resolution);
-  if(opts.length)kb={inline_keyboard:opts.map((n:number)=>[{text:n+" detik",callback_data:"sml_dur_"+n}]).concat([[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
-  else text+="\nKirim angka durasi 5–30 detik.";
+  const configured=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[];
+  const opts=configured.length?configured:(Number.isFinite(Number(s.state.config.duration_min))&&Number.isFinite(Number(s.state.config.duration_max))?Array.from({length:Number(s.state.config.duration_max)-Number(s.state.config.duration_min)+1},(_,i)=>Number(s.state.config.duration_min)+i):[]);
+  text="⏱️ <b>PILIH DURASI</b>\nResolusi: "+wzEsc(s.state.config.resolution)+"\nPilih durasi yang tersedia:";
+  const rows:any[]=[];for(let i=0;i<opts.length;i+=3)rows.push(opts.slice(i,i+3).map((n:number)=>({text:n+" detik",callback_data:"sml_dur_"+n})));
+  kb={inline_keyboard:rows.concat([[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
  }else if(s.step==="ratio"){
   const opts=s.state.config.aspect_ratio_options||["16:9","9:16","1:1","3:4","4:3","21:9"];
   text="📐 <b>PILIH RASIO VIDEO</b>\nPilih rasio yang didukung:";
   kb={inline_keyboard:opts.map((v:any)=>[{text:String(v),callback_data:"sml_ratio_"+String(v).replace(/[^a-zA-Z0-9]/g,"_")}]).concat([[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
  }else if(s.step==="media"){
-  text="📥 <b>UPLOAD MEDIA REFERENSI</b>\nFoto: "+d.images.length+" · Video: "+d.videos.length+" · Audio: "+d.audios.length+"\n\nKirim media satu per satu. Media opsional, kecuali WAN 3.0 yang wajib minimal 1 foto.";
+  const family=s.state.family;
+  const limits=family==="wan3"?{images:10,videos:5,audios:5}:family==="seedance_vip"?{images:30,videos:10,audios:10}:family==="seedance_flash"?{images:10,videos:10,audios:10}:{images:50,videos:10,audios:10};
+  const mediaRules=family==="wan3"?"Video referensi total maksimal 15 detik.":family==="seedance_vip"||family==="seedance_flash"?"Video referensi total maksimal 30 detik.":"Video dan audio referensi maksimal 45 detik per file.";
+  text="📥 <b>UPLOAD MEDIA REFERENSI</b>\nFoto: "+d.images.length+"/"+limits.images+" · Video: "+d.videos.length+"/"+limits.videos+" · Audio: "+d.audios.length+"/"+limits.audios+"\n\nBatas upload:\n• Foto: maksimal "+limits.images+"\n• Video: maksimal "+limits.videos+"\n• Audio: maksimal "+limits.audios+"\n• "+mediaRules+"\n• Ukuran internal BOT RENNN: maksimal 20 MB per file.\n\n"+(family==="wan3"?"WAN 3.0 wajib minimal 1 foto.":"Media referensi opsional. Kirim satu per satu.");
   kb={inline_keyboard:[[{text:"✅ SELESAI / LANJUT",callback_data:"sml_media_done"},{text:"🗑️ HAPUS TERAKHIR",callback_data:"sml_remove"}],...(s.state.family!=="wan3"?[[{text:"⏭️ LEWATI MEDIA",callback_data:"sml_media_skip"}]]:[]),[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]]};
  }else if(s.step==="prompt"){
   text="✍️ <b>MASUKKAN PROMPT</b>\nJelaskan subjek, aksi/gerakan, suasana, detail adegan, dan pergerakan kamera.\n\nKetik maksimal 4.000 karakter atau kirim file .txt UTF-8 maksimal 1 MB. Batas model: "+Number(s.state.config.prompt_max_chars).toLocaleString("id-ID")+" karakter.";
@@ -1121,7 +1125,7 @@ async function smlAction(chat:number,from:any,action:string,messageId?:number){
   const id=action.slice(8),row=(await smlRows()).find((r:any)=>r.model===id&&r.config?.family===s.state.family);if(!row)return send(chat,"Pilihan resolusi tidak aktif.",menuKeyboard);
   s.state.variant_model=id;s.state.config=row.config;s.state.price=Number(row.credits_per_generation);return smlRender(chat,from,s,"duration");
  }
- if(action.startsWith("sml_dur_")){const n=Number(action.slice(8)),opts=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[];if(opts.length&&!opts.includes(n))return send(chat,"Durasi tidak didukung.",wzCancel);d.duration=n;s.state.data=d;return smlRender(chat,from,s,"ratio");}
+ if(action.startsWith("sml_dur_")){const n=Number(action.slice(8)),opts=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[],min=Number(s.state.config.duration_min??5),max=Number(s.state.config.duration_max??30);if(!Number.isInteger(n)||(opts.length?!opts.includes(n):n<min||n>max))return send(chat,"Durasi tidak didukung model ini.",wzCancel);d.duration=n;s.state.data=d;return smlRender(chat,from,s,"ratio");}
  if(action.startsWith("sml_ratio_")){const v=action.slice(10).replace(/_/g,":"),actual=v.toLowerCase()==="adaptive"?"Adaptive":v;const opts=(s.state.config.aspect_ratio_options||[]).map((x:any)=>String(x).toLowerCase());if(opts.length&&!opts.includes(actual.toLowerCase()))return send(chat,"Rasio tidak didukung.",wzCancel);d.aspect_ratio=actual;s.state.data=d;return smlRender(chat,from,s,"media");}
  if(action==="sml_media_done"||action==="sml_media_skip"){if(s.state.family==="wan3"&&!d.images.length)return send(chat,"WAN 3.0 wajib menggunakan minimal 1 foto.",wzCancel);return smlRender(chat,from,s,"prompt");}
  if(action==="sml_remove"){if(d.audios.length)d.audios.pop();else if(d.videos.length)d.videos.pop();else d.images.pop();s.state.data=d;return smlRender(chat,from,s,"media");}
