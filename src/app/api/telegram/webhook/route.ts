@@ -13,7 +13,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const GROUP = "@botrennn_community";
 const GROUP_URL = "https://t.me/botrennn_community";
-const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
+function getDb() { return createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } }); }
 
 async function telegram(method: string, body: Record<string, unknown>) {
   const res = await fetch(`https://api.telegram.org/bot${TG}/${method}`, {
@@ -48,7 +48,7 @@ async function configureBotMenu() {
 async function trackBotMessage(chatId: number, result: any) {
   const messageId = Number(result?.message_id);
   if (Number.isSafeInteger(messageId) && messageId > 0) {
-    const { error } = await db.from("telegram_bot_messages").upsert(
+    const { error } = await getDb().from("telegram_bot_messages").upsert(
       { chat_id: chatId, message_id: messageId },
       { onConflict: "chat_id,message_id" }
     );
@@ -88,7 +88,7 @@ async function renderMenu(chatId: number, messageId: number | undefined, text: s
   return await send(chatId, text, keyboard);
 }
 async function clearPreviousBotMessages(chatId: number) {
-  const { data, error } = await db.from("telegram_bot_messages")
+  const { data, error } = await getDb().from("telegram_bot_messages")
     .select("message_id").eq("chat_id", chatId).order("created_at", { ascending: false });
   if (error) {
     console.error("telegram message lookup failed", error);
@@ -102,7 +102,7 @@ async function clearPreviousBotMessages(chatId: number) {
       console.warn("telegram previous message could not be deleted", row.message_id, deleteError);
     }
   }
-  const { error: cleanupError } = await db.from("telegram_bot_messages").delete().eq("chat_id", chatId);
+  const { error: cleanupError } = await getDb().from("telegram_bot_messages").delete().eq("chat_id", chatId);
   if (cleanupError) console.error("telegram message tracking cleanup failed", cleanupError);
 }
 const adminKeyboard = { inline_keyboard: [
@@ -139,7 +139,7 @@ const APPROVED_VIDEO_MODEL_IDS = new Set([
 
 async function getPricedVideoCatalog(): Promise<Array<{ id: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }>> {
   // Admin pricing rows are the allowlist; all other PosBot models stay hidden.
-  const { data, error } = await db.from("generation_pricing")
+  const { data, error } = await getDb().from("generation_pricing")
     .select("provider,model,label,credits_per_generation,enabled,config")
     .eq("enabled", true);
   if (error) throw error;
@@ -247,7 +247,7 @@ async function posbot(path: string, init: RequestInit = {}) {
 }
 async function isTelegramAdmin(telegramId: number) {
   if (telegramId !== 1732799825) return false;
-  const { data, error } = await db.from("admin_telegram_whitelist")
+  const { data, error } = await getDb().from("admin_telegram_whitelist")
     .select("telegram_user_id,enabled")
     .eq("telegram_user_id", telegramId)
     .eq("enabled", true)
@@ -270,14 +270,14 @@ async function adminBalance(chatId: number) {
   } catch (e) { return send(chatId, "❌ Gagal membaca saldo layanan: " + customerSafeError(e), adminKeyboard); }
 }
 async function adminCustomers(chatId: number) {
-  const { data, error } = await db.from("telegram_accounts")
+  const { data, error } = await getDb().from("telegram_accounts")
     .select("telegram_user_id,telegram_username,user_id,linked_at")
     .order("linked_at", { ascending: false }).limit(12);
   if (error) return send(chatId, "❌ Data pelanggan gagal dimuat.", adminKeyboard);
   const ids = (data ?? []).map((x: any) => x.user_id);
   const [profiles, wallets] = await Promise.all([
-    ids.length ? db.from("profiles").select("id,display_name,status,role").in("id", ids) : Promise.resolve({data:[],error:null}),
-    ids.length ? db.from("wallets").select("user_id,balance").in("user_id", ids) : Promise.resolve({data:[],error:null})
+    ids.length ? getDb().from("profiles").select("id,display_name,status,role").in("id", ids) : Promise.resolve({data:[],error:null}),
+    ids.length ? getDb().from("wallets").select("user_id,balance").in("user_id", ids) : Promise.resolve({data:[],error:null})
   ]);
   if (profiles.error || wallets.error) return send(chatId, "❌ Detail pelanggan gagal dimuat.", adminKeyboard);
   const pm = new Map((profiles.data ?? []).map((x: any) => [x.id,x]));
@@ -289,12 +289,12 @@ async function adminCustomers(chatId: number) {
   return send(chatId, "👥 <b>PELANGGAN TERBARU</b>\\n\\n" + (lines.join("\\n\\n") || "Belum ada pelanggan.") + "\\n\\nPengubahan saldo dan status dilakukan dari panel web admin.", adminKeyboard);
 }
 async function adminTopups(chatId: number) {
-  const { data, error } = await db.from("topup_requests")
+  const { data, error } = await getDb().from("topup_requests")
     .select("id,user_id,amount_idr,payment_reference,status,created_at")
     .eq("status","pending").order("created_at",{ascending:false}).limit(10);
   if (error) return send(chatId, "❌ Top up pending gagal dimuat.", adminKeyboard);
   const ids = (data ?? []).map((x: any)=>x.user_id);
-  const links = ids.length ? await db.from("telegram_accounts").select("user_id,telegram_username,telegram_user_id").in("user_id",ids) : {data:[],error:null};
+  const links = ids.length ? await getDb().from("telegram_accounts").select("user_id,telegram_username,telegram_user_id").in("user_id",ids) : {data:[],error:null};
   if (links.error) return send(chatId, "❌ Data akun top up gagal dimuat.", adminKeyboard);
   const lm = new Map((links.data ?? []).map((x: any)=>[x.user_id,x]));
   const lines = (data ?? []).map((x: any,i: number)=>{
@@ -304,25 +304,25 @@ async function adminTopups(chatId: number) {
   return send(chatId,"💳 <b>TOP UP MENUNGGU VERIFIKASI</b>\\n\\n"+(lines.join("\\n\\n") || "Tidak ada top up pending.")+"\\n\\nVerifikasi dan penambahan saldo dilakukan melalui panel web agar ledger tetap tercatat.",adminKeyboard);
 }
 async function adminModels(chatId: number) {
-  const {data,error}=await db.from("generation_pricing").select("model,label,credits_per_generation,enabled").order("label");
+  const {data,error}=await getDb().from("generation_pricing").select("model,label,credits_per_generation,enabled").order("label");
   if(error) return send(chatId,"❌ Model dan harga gagal dimuat.",adminKeyboard);
   const lines=(data ?? []).map((x:any)=>`${x.enabled ? "🟢":"⚪"} ${String(x.label || x.model).replace(/[&<>]/g,"")} — Rp${Number(x.credits_per_generation).toLocaleString("id-ID")}`);
   return send(chatId,"🎬 <b>MODEL & HARGA PELANGGAN</b>\\n\\n"+(lines.join("\\n") || "Belum ada model.")+"\\n\\nPengaturan harga dan status model dilakukan melalui panel web admin.",adminKeyboard);
 }
 async function adminStats(chatId: number) {
   const [u,t,j,c]=await Promise.all([
-    db.from("telegram_accounts").select("id",{count:"exact",head:true}),
-    db.from("topup_requests").select("id",{count:"exact",head:true}).eq("status","pending"),
-    db.from("generation_jobs").select("id",{count:"exact",head:true}),
-    db.from("generation_jobs").select("id",{count:"exact",head:true}).eq("status","completed")
+    getDb().from("telegram_accounts").select("id",{count:"exact",head:true}),
+    getDb().from("topup_requests").select("id",{count:"exact",head:true}).eq("status","pending"),
+    getDb().from("generation_jobs").select("id",{count:"exact",head:true}),
+    getDb().from("generation_jobs").select("id",{count:"exact",head:true}).eq("status","completed")
   ]);
   if(u.error||t.error||j.error||c.error) return send(chatId,"❌ Ringkasan gagal dimuat.",adminKeyboard);
   return send(chatId,"📊 <b>RINGKASAN BOT RENNN</b>\\n\\nPelanggan: <b>"+(u.count ?? 0)+"</b>\\nTop up pending: <b>"+(t.count ?? 0)+"</b>\\nTotal job: <b>"+(j.count ?? 0)+"</b>\\nJob selesai: <b>"+(c.count ?? 0)+"</b>",adminKeyboard);
 }
 async function isMember(telegramId: number) {
-  const { data: link } = await db.from("telegram_accounts").select("user_id").eq("telegram_user_id", telegramId).maybeSingle();
+  const { data: link } = await getDb().from("telegram_accounts").select("user_id").eq("telegram_user_id", telegramId).maybeSingle();
   if (link?.user_id) {
-    const { data: profile } = await db.from("profiles").select("role,status").eq("id", link.user_id).maybeSingle();
+    const { data: profile } = await getDb().from("profiles").select("role,status").eq("id", link.user_id).maybeSingle();
     if (profile?.role === "admin" && profile.status === "active") return true;
   }
   const member = await telegram("getChatMember", { chat_id: GROUP, user_id: telegramId });
@@ -339,45 +339,45 @@ async function showJoin(chatId: number) {
 }
 async function getAccount(from: any) {
   const tid = Number(from.id);
-  const { data: link } = await db.from("telegram_accounts").select("user_id,telegram_username").eq("telegram_user_id", tid).maybeSingle();
+  const { data: link } = await getDb().from("telegram_accounts").select("user_id,telegram_username").eq("telegram_user_id", tid).maybeSingle();
   if (!link) return null;
   // Sync Telegram profile details on every interaction, including accounts created before name tracking existed.
   const nameUpdate: Record<string, unknown> = { telegram_username: from.username ?? null };
   if (typeof from.first_name === "string" && from.first_name.trim()) nameUpdate.telegram_first_name = from.first_name.trim();
   if (typeof from.last_name === "string" && from.last_name.trim()) nameUpdate.telegram_last_name = from.last_name.trim();
-  const { error: nameSyncError } = await db.from("telegram_accounts").update(nameUpdate).eq("telegram_user_id", tid);
+  const { error: nameSyncError } = await getDb().from("telegram_accounts").update(nameUpdate).eq("telegram_user_id", tid);
   if (nameSyncError) console.error("telegram profile sync failed", nameSyncError);
-  const { data: profile } = await db.from("profiles").select("display_name,status,role").eq("id", link.user_id).maybeSingle();
+  const { data: profile } = await getDb().from("profiles").select("display_name,status,role").eq("id", link.user_id).maybeSingle();
   if (!profile || profile.status !== "active" || !["user", "admin"].includes(profile.role)) return { blocked: true };
-  const { data: wallet } = await db.from("wallets").select("balance").eq("user_id", link.user_id).maybeSingle();
+  const { data: wallet } = await getDb().from("wallets").select("balance").eq("user_id", link.user_id).maybeSingle();
   return { userId: link.user_id, username: link.telegram_username, profile, role: profile.role, balance: Number(wallet?.balance ?? 0) };
 }
 async function activateUser(from: any) {
   const tid = Number(from.id);
-  const { data: existing } = await db.from("telegram_accounts").select("user_id").eq("telegram_user_id", tid).maybeSingle();
+  const { data: existing } = await getDb().from("telegram_accounts").select("user_id").eq("telegram_user_id", tid).maybeSingle();
   let userId = existing?.user_id;
   if (!userId) {
     const email = `tg_${tid}@telegram.bot-rennn.invalid`;
     const password = `${crypto.randomUUID()}A9!`;
-    const { data, error } = await db.auth.admin.createUser({
+    const { data, error } = await getDb().auth.admin.createUser({
       email, password, email_confirm: true,
       user_metadata: { source: "telegram", telegram_user_id: tid, telegram_username: from.username ?? null }
     });
     if (error) throw error;
     userId = data.user.id;
-    const { error: linkError } = await db.from("telegram_accounts").insert({
+    const { error: linkError } = await getDb().from("telegram_accounts").insert({
       user_id: userId, telegram_user_id: tid, telegram_username: from.username ?? null,
       telegram_first_name: from.first_name ?? null, telegram_last_name: from.last_name ?? null
     });
     if (linkError) throw linkError;
   } else {
-    await db.from("telegram_accounts").update({
+    await getDb().from("telegram_accounts").update({
       telegram_username: from.username ?? null,
       ...(from.first_name ? { telegram_first_name: from.first_name } : {}),
       ...(from.last_name ? { telegram_last_name: from.last_name } : {})
     }).eq("telegram_user_id", tid);
   }
-  await db.from("telegram_group_memberships").upsert({
+  await getDb().from("telegram_group_memberships").upsert({
     telegram_user_id: tid, telegram_username: from.username ?? null, is_member: true,
     checked_at: new Date().toISOString(), updated_at: new Date().toISOString()
   });
@@ -389,14 +389,14 @@ async function requireMember(chatId: number, from: any) {
   let joined = false;
   try { joined = await isMember(Number(from.id)); } catch { joined = false; }
   if (!joined) {
-    await db.from("telegram_group_memberships").upsert({
+    await getDb().from("telegram_group_memberships").upsert({
       telegram_user_id: Number(from.id), telegram_username: from.username ?? null, is_member: false,
       checked_at: new Date().toISOString(), updated_at: new Date().toISOString()
     });
     await showJoin(chatId);
     return false;
   }
-  const { data: link } = await db.from("telegram_accounts").select("user_id").eq("telegram_user_id", Number(from.id)).maybeSingle();
+  const { data: link } = await getDb().from("telegram_accounts").select("user_id").eq("telegram_user_id", Number(from.id)).maybeSingle();
   if (!link) {
     const account = await activateUser(from);
     if (account?.blocked) { await send(chatId, "⛔ Akun kamu sedang dinonaktifkan. Hubungi admin jika merasa ini keliru."); return false; }
@@ -447,7 +447,7 @@ async function handleAction(chatId: number, from: any, action: string, messageId
   }
   if (action.startsWith("topup_check_")) {
     const topupId = action.slice("topup_check_".length);
-    const { data: row, error: rowError } = await db.from("topup_requests")
+    const { data: row, error: rowError } = await getDb().from("topup_requests")
       .select("payment_reference,status,amount_idr")
       .eq("id", topupId).eq("user_id", acc.userId).maybeSingle();
     if (rowError || !row) return send(chatId, "Transaksi top up tidak ditemukan.", menuKeyboard);
@@ -484,7 +484,7 @@ async function handleAction(chatId: number, from: any, action: string, messageId
       const paidAtValue = paymentData?.paidAt || paymentData?.paid_at;
       const paidAt = paidAtValue && !Number.isNaN(Date.parse(paidAtValue))
         ? new Date(paidAtValue).toISOString() : new Date().toISOString();
-      const { data: confirmed, error: confirmError } = await db.rpc("casaku_confirm_topup", {
+      const { data: confirmed, error: confirmError } = await getDb().rpc("casaku_confirm_topup", {
         p_transaction_id: row.payment_reference,
         p_paid_amount: Number(row.amount_idr),
         p_paid_at: paidAt
@@ -529,13 +529,13 @@ async function handleAction(chatId: number, from: any, action: string, messageId
     case "affiliate_payout":
       return handleAffiliateAction(chatId, from, action, messageId);
     case "menu_history": {
-      const { data: jobs } = await db.from("generation_jobs").select("id,status,model,credits_charged,result_url,created_at").eq("user_id", acc.userId).order("created_at", { ascending: false }).limit(8);
+      const { data: jobs } = await getDb().from("generation_jobs").select("id,status,model,credits_charged,result_url,created_at").eq("user_id", acc.userId).order("created_at", { ascending: false }).limit(8);
       if (!jobs?.length) return send(chatId, "📜 <b>RIWAYAT VIDEO</b>\n\nBelum ada riwayat pembuatan video.", menuKeyboard);
       const lines = jobs.map((j: any, i: number) => `${i+1}. <b>${String(j.status).toUpperCase()}</b> — ${j.model ?? "Model belum ditentukan"}\n   Biaya: Rp${Number(j.credits_charged ?? 0).toLocaleString("id-ID")} | ${new Date(j.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}${j.result_url ? `\n   <a href="${j.result_url}">Lihat hasil</a>` : ""}`);
       return renderMenu(chatId, messageId, "📜 <b>RIWAYAT VIDEO TERAKHIR</b>\n\n" + lines.join("\n\n"), menuKeyboard);
     }
     case "menu_download": {
-      const { data: jobs } = await db.from("generation_jobs").select("id,result_url,created_at").eq("user_id", acc.userId).eq("status", "completed").not("result_url", "is", null).order("created_at", { ascending: false }).limit(5);
+      const { data: jobs } = await getDb().from("generation_jobs").select("id,result_url,created_at").eq("user_id", acc.userId).eq("status", "completed").not("result_url", "is", null).order("created_at", { ascending: false }).limit(5);
       if (!jobs?.length) return send(chatId, "📥 Belum ada video selesai yang bisa diunduh.", menuKeyboard);
       return renderMenu(chatId, messageId, "📥 <b>HASIL VIDEO TERSEDIA</b>\n\n" + jobs.map((j: any, i: number) => `${i+1}. <a href="${j.result_url}">Buka / unduh video</a>`).join("\n"), menuKeyboard);
     }
@@ -549,15 +549,15 @@ async function handleAction(chatId: number, from: any, action: string, messageId
 async function savePendingReferral(telegramUserId: number, rawCode: string) {
   const code = String(rawCode || "").trim().toUpperCase();
   if (!/^[A-Z0-9]{10}$/.test(code)) return;
-  const { data: existing } = await db.from("telegram_accounts").select("user_id")
+  const { data: existing } = await getDb().from("telegram_accounts").select("user_id")
     .eq("telegram_user_id", telegramUserId).maybeSingle();
   if (existing?.user_id) return;
   const [{ data: referrer }, { data: settings }] = await Promise.all([
-    db.from("affiliate_accounts").select("user_id").eq("referral_code", code).eq("status", "active").maybeSingle(),
-    db.from("affiliate_settings").select("enabled").eq("key", "program").maybeSingle()
+    getDb().from("affiliate_accounts").select("user_id").eq("referral_code", code).eq("status", "active").maybeSingle(),
+    getDb().from("affiliate_settings").select("enabled").eq("key", "program").maybeSingle()
   ]);
   if (!referrer || settings?.enabled === false) return;
-  const { error } = await db.from("affiliate_pending_referrals").upsert({
+  const { error } = await getDb().from("affiliate_pending_referrals").upsert({
     telegram_user_id: telegramUserId, referral_code: code,
     expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
   }, { onConflict: "telegram_user_id" });
@@ -565,29 +565,29 @@ async function savePendingReferral(telegramUserId: number, rawCode: string) {
 }
 
 async function applyPendingReferral(telegramUserId: number, referredUserId: string) {
-  const { data: pending, error } = await db.from("affiliate_pending_referrals")
+  const { data: pending, error } = await getDb().from("affiliate_pending_referrals")
     .select("referral_code,expires_at").eq("telegram_user_id", telegramUserId).maybeSingle();
   if (error) { console.error("affiliate pending referral lookup failed", error.message); return; }
   if (!pending) return;
   if (new Date(pending.expires_at).getTime() > Date.now()) {
-    const { data, error: bindError } = await db.rpc("affiliate_bind_referral", {
+    const { data, error: bindError } = await getDb().rpc("affiliate_bind_referral", {
       p_referred_user_id: referredUserId, p_referral_code: pending.referral_code
     });
     if (bindError) console.error("affiliate referral bind failed", bindError.message);
     else if (data?.ok) console.log("affiliate referral bound", { telegram_user_id: telegramUserId });
   }
-  await db.from("affiliate_pending_referrals").delete().eq("telegram_user_id", telegramUserId);
+  await getDb().from("affiliate_pending_referrals").delete().eq("telegram_user_id", telegramUserId);
 }
 
 async function getOrCreateAffiliate(userId: string) {
-  let { data, error } = await db.from("affiliate_accounts")
+  let { data, error } = await getDb().from("affiliate_accounts")
     .select("user_id,referral_code,status,balance,total_earned,total_paid,created_at")
     .eq("user_id", userId).maybeSingle();
   if (error) throw error;
   if (!data) {
-    const created = await db.from("affiliate_accounts").insert({ user_id: userId });
+    const created = await getDb().from("affiliate_accounts").insert({ user_id: userId });
     if (created.error && !String(created.error.code || "").includes("23505")) throw created.error;
-    const fetched = await db.from("affiliate_accounts")
+    const fetched = await getDb().from("affiliate_accounts")
       .select("user_id,referral_code,status,balance,total_earned,total_paid,created_at")
       .eq("user_id", userId).single();
     if (fetched.error) throw fetched.error;
@@ -611,8 +611,8 @@ async function showAffiliatePage(chatId: number, from: any, messageId?: number) 
   try {
     const [affiliate, settings, referralCount] = await Promise.all([
       getOrCreateAffiliate(acc.userId),
-      db.from("affiliate_settings").select("enabled,commission_percent,contact_username").eq("key", "program").maybeSingle(),
-      db.from("affiliate_referrals").select("id", { count: "exact", head: true }).eq("referrer_user_id", acc.userId)
+      getDb().from("affiliate_settings").select("enabled,commission_percent,contact_username").eq("key", "program").maybeSingle(),
+      getDb().from("affiliate_referrals").select("id", { count: "exact", head: true }).eq("referrer_user_id", acc.userId)
     ]);
     if (referralCount.error) throw referralCount.error;
     const active = settings.data?.enabled !== false;
@@ -649,7 +649,7 @@ async function handleAffiliateAction(chatId: number, from: any, action: string, 
   const acc = await getAccount(from);
   if (!acc || acc.blocked) return send(chatId, "Akun belum aktif atau sedang dinonaktifkan.", menuKeyboard);
   const affiliate = await getOrCreateAffiliate(acc.userId);
-  const settingsResult = await db.from("affiliate_settings")
+  const settingsResult = await getDb().from("affiliate_settings")
     .select("enabled,commission_percent,contact_username").eq("key", "program").maybeSingle();
   const contact = String(settingsResult.data?.contact_username || "Renovt").replace(/^@/, "");
   if (action === "affiliate_open") return showAffiliatePage(chatId, from, messageId);
@@ -660,13 +660,13 @@ async function handleAffiliateAction(chatId: number, from: any, action: string, 
       { inline_keyboard: [[{ text: "🔗 BUKA LINK", url: link }], [{ text: "⬅️ KEMBALI", callback_data: "affiliate_open" }]] });
   }
   if (action === "affiliate_referrals") {
-    const { data: refs, error } = await db.from("affiliate_referrals")
+    const { data: refs, error } = await getDb().from("affiliate_referrals")
       .select("referred_user_id,created_at").eq("referrer_user_id", acc.userId)
       .order("created_at", { ascending: false }).limit(30);
     if (error) throw error;
     const ids = (refs || []).map((x: any) => x.referred_user_id);
     const { data: accounts } = ids.length
-      ? await db.from("telegram_accounts").select("user_id,telegram_username,telegram_first_name,telegram_last_name").in("user_id", ids)
+      ? await getDb().from("telegram_accounts").select("user_id,telegram_username,telegram_first_name,telegram_last_name").in("user_id", ids)
       : { data: [] };
     const accountMap = new Map((accounts || []).map((x: any) => [x.user_id, x]));
     const lines = (refs || []).map((x: any, i: number) => {
@@ -682,13 +682,13 @@ async function handleAffiliateAction(chatId: number, from: any, action: string, 
       { inline_keyboard: [[{ text: "⬅️ KEMBALI", callback_data: "affiliate_open" }]] });
   }
   if (action === "affiliate_commissions") {
-    const { data: items, error } = await db.from("affiliate_commissions")
+    const { data: items, error } = await getDb().from("affiliate_commissions")
       .select("referred_user_id,topup_credits,commission_amount,status,created_at")
       .eq("affiliate_user_id", acc.userId).order("created_at", { ascending: false }).limit(20);
     if (error) throw error;
     const ids = [...new Set((items || []).map((x: any) => x.referred_user_id))];
     const { data: accounts } = ids.length
-      ? await db.from("telegram_accounts").select("user_id,telegram_username").in("user_id", ids)
+      ? await getDb().from("telegram_accounts").select("user_id,telegram_username").in("user_id", ids)
       : { data: [] };
     const accountMap = new Map((accounts || []).map((x: any) => [x.user_id, x]));
     const lines = (items || []).map((x: any, i: number) => {
@@ -779,7 +779,7 @@ async function createTopup(chatId: number, from: any, args: string[]) {
     return send(chatId, "❌ Respons QRIS belum lengkap. Jangan lakukan pembayaran dulu dan hubungi admin.", menuKeyboard);
   }
 
-  const { data: topup, error } = await db.from("topup_requests").insert({
+  const { data: topup, error } = await getDb().from("topup_requests").insert({
     user_id:acc.userId, amount_idr:totalAmount, credits_requested:amount,
     payment_method:"casaku_qris", payment_reference:transactionId, status:"pending"
   }).select("id").single();
@@ -809,9 +809,9 @@ async function createTopup(chatId: number, from: any, args: string[]) {
 }
 
 const WIZ_BUCKET="telegram-generator-inputs";
-async function wzGet(uid:number){const {data,error}=await db.from("telegram_generator_sessions").select("*").eq("telegram_user_id",uid).maybeSingle();if(error)throw error;if(data&&new Date(data.expires_at).getTime()<Date.now()){await db.from("telegram_generator_sessions").delete().eq("telegram_user_id",uid);return null;}return data;}
-async function wzPut(uid:number,chat:number,userId:string,model:string,step:string,state:any){const {error}=await db.from("telegram_generator_sessions").upsert({telegram_user_id:uid,chat_id:chat,user_id:userId,model_id:model,step,state,updated_at:new Date().toISOString(),expires_at:new Date(Date.now()+7200000).toISOString()},{onConflict:"telegram_user_id"});if(error)throw error;}
-async function wzDel(uid:number){await db.from("telegram_generator_sessions").delete().eq("telegram_user_id",uid);}
+async function wzGet(uid:number){const {data,error}=await getDb().from("telegram_generator_sessions").select("*").eq("telegram_user_id",uid).maybeSingle();if(error)throw error;if(data&&new Date(data.expires_at).getTime()<Date.now()){await getDb().from("telegram_generator_sessions").delete().eq("telegram_user_id",uid);return null;}return data;}
+async function wzPut(uid:number,chat:number,userId:string,model:string,step:string,state:any){const {error}=await getDb().from("telegram_generator_sessions").upsert({telegram_user_id:uid,chat_id:chat,user_id:userId,model_id:model,step,state,updated_at:new Date().toISOString(),expires_at:new Date(Date.now()+7200000).toISOString()},{onConflict:"telegram_user_id"});if(error)throw error;}
+async function wzDel(uid:number){await getDb().from("telegram_generator_sessions").delete().eq("telegram_user_id",uid);}
 const wzEsc=(x:any)=>String(x??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"} as any)[c]);
 function wzPlan(id:string){if(id==="kling_30_std")return ["character","motion"];if(id==="upscale_video")return ["video","scale","fps"];if(id==="happywan_480p_25s")return ["images","prompt","ratio"];if(id==="kling4_ref_720p_15s")return ["images","videos","prompt"];if(id==="wan3_ref_720p_30s")return ["wanmedia","prompt","duration"];if(id==="sd26_720p_30s")return ["mode"];return ["images","prompt"];}
 function wzText(s:any){const d=s.state.data;switch(s.step){case "character":return "📷 <b>FOTO KARAKTER</b>\nKirim 1 gambar (JPG/PNG/WEBP).";case "motion":return "🎞️ <b>VIDEO GERAKAN</b>\nKirim 1 video maksimal 30 detik.";case "video":return "🎞️ <b>VIDEO UPSCALE</b>\nKirim 1 video maksimal 30 detik.";case "images":return "📷 <b>GAMBAR REFERENSI</b>\nJumlah: "+d.image_urls.length+"/"+(s.model_id==="happywan_480p_25s"||s.model_id==="kling4_ref_720p_15s"||s.model_id==="sd26_720p_30s"?10:50)+"\nKirim gambar satu per satu, lalu tekan Selesai Kirim.";case "videos":return "🎞️ <b>VIDEO REFERENSI OPSIONAL</b>\nJumlah: "+d.video_urls.length+"/5\nKirim video atau tekan Lewati Video.";case "wanmedia":return "📷🎞️ <b>MEDIA REFERENSI WAN 3.0</b>\nGambar "+d.image_urls.length+"/9 · Video "+d.video_urls.length+"/5\nKirim minimal satu media, lalu tekan Selesai.";case "prompt":{const modelName=String(s.state?.label||s.model_id||"Model");const maxChars=Math.max(1,Number(s.state?.prompt_max_chars||40000));const manualMax=Math.min(4000,maxChars);return "✍️ <b>TULIS PROMPT ADEGAN / GERAKAN</b>\n\n"+"Model: <b>"+wzEsc(modelName)+"</b>\n\n"+"Tulis apa yang ingin terlihat di video: subjek, aksi/gerakan, suasana, dan gerakan kamera. Tulis jelas dan berurutan.\n\n"+"📨 <b>CARA MENGIRIM</b>\n"+"• Ketik langsung di chat: maksimal <b>"+manualMax.toLocaleString("id-ID")+" karakter</b>.\n"+"• Prompt lebih panjang: kirim satu file <b>.txt UTF-8</b> (maksimal <b>1 MB</b>).\n\n"+"📏 <b>BATAS KHUSUS MODEL INI</b>\n"+"Maksimal <b>"+maxChars.toLocaleString("id-ID")+" karakter</b>. Bot akan menolak prompt yang melebihi batas ini.\n\n"+"Contoh: “Seorang karakter berjalan perlahan ke depan, kamera mengikuti dari samping, suasana sinematik, gerakan natural.”\n\n"+"Kirim teks atau file .txt sekarang."; }case "scale":return "Pilih resolusi upscale:";case "fps":return "Pilih FPS:";case "ratio":return s.model_id==="sd26_720p_30s"?"Pilih rasio output Seedance 2.6:\\n\\n16:9 — Landscape\\n9:16 — Portrait / Vertikal":"Pilih rasio video:";case "mode":return "Pilih mode Seedance 2.6.\n⚠️ Wajah orang asli ditolak filter. Gunakan objek, produk, lanskap, atau karakter AI.";case "duration":return "Pilih durasi output. Total durasi video referensi: "+(d.video_total||0)+" detik. Batas gabungan: 30 detik.";default:return "Periksa ringkasan sebelum generate.";}}
@@ -963,10 +963,10 @@ async function wzAction(chat:number,from:any,action:string,messageId?:number){co
 
 
 const SML_FAMILY_META:Record<string,string>={happywan:"HappyWan VIP",happywan_prime:"HappyWan Prime",wan3:"WAN 3.0 Premium",seedance_vip:"Seedance 2.5 VIP",seedance_flash:"Seedance 2.5 Flash VIP"};
-async function smlRows(){const {data,error}=await db.from("generation_pricing").select("model,label,credits_per_generation,enabled,config").eq("provider","sml").eq("enabled",true);if(error)throw error;return (data||[]).filter((r:any)=>r.config?.integration==="sml");}
-async function smlGet(uid:number){const {data,error}=await db.from("sml_generator_sessions").select("*").eq("telegram_user_id",uid).maybeSingle();if(error)throw error;if(data&&new Date(data.expires_at).getTime()<Date.now()){await db.from("sml_generator_sessions").delete().eq("telegram_user_id",uid);return null;}return data;}
-async function smlPut(uid:number,chat:number,userId:string,model:string,step:string,state:any){const {error}=await db.from("sml_generator_sessions").upsert({telegram_user_id:uid,chat_id:chat,user_id:userId,model_id:model,step,state,updated_at:new Date().toISOString(),expires_at:new Date(Date.now()+7200000).toISOString()},{onConflict:"telegram_user_id"});if(error)throw error;}
-async function smlDel(uid:number){await db.from("sml_generator_sessions").delete().eq("telegram_user_id",uid);}
+async function smlRows(){const {data,error}=await getDb().from("generation_pricing").select("model,label,credits_per_generation,enabled,config").eq("provider","sml").eq("enabled",true);if(error)throw error;return (data||[]).filter((r:any)=>r.config?.integration==="sml");}
+async function smlGet(uid:number){const {data,error}=await getDb().from("sml_generator_sessions").select("*").eq("telegram_user_id",uid).maybeSingle();if(error)throw error;if(data&&new Date(data.expires_at).getTime()<Date.now()){await getDb().from("sml_generator_sessions").delete().eq("telegram_user_id",uid);return null;}return data;}
+async function smlPut(uid:number,chat:number,userId:string,model:string,step:string,state:any){const {error}=await getDb().from("sml_generator_sessions").upsert({telegram_user_id:uid,chat_id:chat,user_id:userId,model_id:model,step,state,updated_at:new Date().toISOString(),expires_at:new Date(Date.now()+7200000).toISOString()},{onConflict:"telegram_user_id"});if(error)throw error;}
+async function smlDel(uid:number){await getDb().from("sml_generator_sessions").delete().eq("telegram_user_id",uid);}
 async function showCombinedVideoCategories(chat:number,messageId?:number){
  try{
   const [pos,sml]=await Promise.all([getPricedVideoCatalog(),smlRows()]);
