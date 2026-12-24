@@ -466,10 +466,23 @@ async function showMenu(chatId: number, from: any, messageId?: number) {
   if (!acc) return showJoin(chatId);
   await renderMenu(chatId, messageId, `🤖 <b>BOT RENNN — MENU UTAMA</b>\nSaldo: <b>Rp${acc.balance.toLocaleString("id-ID")}</b>\n\nPilih layanan yang kamu butuhkan:`, menuKeyboard);
 }
+async function requireVideoCredit(chatId: number, from: any, messageId?: number) {
+  const account = await getAccount(from);
+  if (!account || account.blocked) return false;
+  if (account.role === "admin" || account.balance > 0) return true;
+  const text = "🔒 <b>GENERATE VIDEO TERKUNCI</b>\n\nKamu perlu melakukan top-up terlebih dahulu sebelum membuka menu video. Setelah saldo masuk, menu Generate Video akan terbuka otomatis.";
+  const keyboard = { inline_keyboard: [
+    [{ text: "➕ TOP UP SEKARANG", callback_data: "menu_topup" }],
+    [{ text: "⬅️ KEMBALI KE MENU", callback_data: "menu" }]
+  ] };
+  await renderMenu(chatId, messageId, text, keyboard);
+  return false;
+}
 async function handleAction(chatId: number, from: any, action: string, messageId?: number) {
   const acc = await getAccount(from);
   if (!acc) return showJoin(chatId);
   if (acc.blocked) return send(chatId, "⛔ Akun kamu sedang dinonaktifkan. Hubungi admin.");
+  if ((action === "menu_generate" || action.startsWith("modelpick_")) && !(await requireVideoCredit(chatId, from, messageId))) return;
   if (action.startsWith("admin_")) {
     if (!(await isTelegramAdmin(Number(from.id)))) return send(chatId, "⛔ Akses admin ditolak.", menuKeyboard);
     if (action === "admin_customers") return adminCustomers(chatId);
@@ -871,7 +884,7 @@ const wzEsc=(x:any)=>String(x??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",
 function wzPlan(id:string){if(id==="kling_30_std")return ["character","motion"];if(id==="upscale_video")return ["video","scale","fps"];if(id==="happywan_480p_25s")return ["images","prompt","ratio"];if(id==="kling4_ref_720p_15s")return ["images","videos","prompt"];if(id==="wan3_ref_720p_30s")return ["wanmedia","prompt","duration"];if(id==="sd26_720p_30s")return ["mode"];return ["images","prompt"];}
 function wzText(s:any){const d=s.state.data;switch(s.step){case "character":return "📷 <b>FOTO KARAKTER</b>\nKirim 1 gambar (JPG/PNG/WEBP).";case "motion":return "🎞️ <b>VIDEO GERAKAN</b>\nKirim 1 video maksimal 30 detik.";case "video":return "🎞️ <b>VIDEO UPSCALE</b>\nKirim 1 video maksimal 30 detik.";case "images":return "📷 <b>GAMBAR REFERENSI</b>\nJumlah: "+d.image_urls.length+"/"+(s.model_id==="happywan_480p_25s"||s.model_id==="kling4_ref_720p_15s"||s.model_id==="sd26_720p_30s"?10:50)+"\nKirim gambar satu per satu, lalu tekan Selesai Kirim.";case "videos":return "🎞️ <b>VIDEO REFERENSI OPSIONAL</b>\nJumlah: "+d.video_urls.length+"/5\nKirim video atau tekan Lewati Video.";case "wanmedia":return "📷🎞️ <b>MEDIA REFERENSI WAN 3.0</b>\nGambar "+d.image_urls.length+"/9 · Video "+d.video_urls.length+"/5\nKirim minimal satu media, lalu tekan Selesai.";case "prompt":{const modelName=String(s.state?.label||s.model_id||"Model");const maxChars=Math.max(1,Number(s.state?.prompt_max_chars||40000));const manualMax=Math.min(4000,maxChars);return "✍️ <b>TULIS PROMPT ADEGAN / GERAKAN</b>\n\n"+"Model: <b>"+wzEsc(modelName)+"</b>\n\n"+"Tulis apa yang ingin terlihat di video: subjek, aksi/gerakan, suasana, dan gerakan kamera. Tulis jelas dan berurutan.\n\n"+"📨 <b>CARA MENGIRIM</b>\n"+"• Ketik langsung di chat: maksimal <b>"+manualMax.toLocaleString("id-ID")+" karakter</b>.\n"+"• Prompt lebih panjang: kirim satu file <b>.txt UTF-8</b> (maksimal <b>1 MB</b>).\n\n"+"📏 <b>BATAS KHUSUS MODEL INI</b>\n"+"Maksimal <b>"+maxChars.toLocaleString("id-ID")+" karakter</b>. Bot akan menolak prompt yang melebihi batas ini.\n\n"+"Contoh: “Seorang karakter berjalan perlahan ke depan, kamera mengikuti dari samping, suasana sinematik, gerakan natural.”\n\n"+"Kirim teks atau file .txt sekarang."; }case "scale":return "Pilih resolusi upscale:";case "fps":return "Pilih FPS:";case "ratio":return s.model_id==="sd26_720p_30s"?"Pilih rasio output Seedance 2.6:\\n\\n16:9 — Landscape\\n9:16 — Portrait / Vertikal":"Pilih rasio video:";case "mode":return "Pilih mode Seedance 2.6.\n⚠️ Wajah orang asli ditolak filter. Gunakan objek, produk, lanskap, atau karakter AI.";case "duration":return "Pilih durasi output. Total durasi video referensi: "+(d.video_total||0)+" detik. Batas gabungan: 30 detik.";default:return "Periksa ringkasan sebelum generate.";}}
 const wzCancel={inline_keyboard:[[{text:"✖️ Batal",callback_data:"wz_cancel"},{text:"⬅️ Kembali",callback_data:"wz_back"}]]};
-async function wzStart(chat:number,from:any,model:string){const a=await getAccount(from);if(!a||a.blocked)return send(chat,"Akun belum aktif.",menuKeyboard);const models=await getPricedVideoCatalog();const m=models.find(x=>x.id===model);if(!m)return send(chat,"Model tidak aktif.",menuKeyboard);const step=wzPlan(model)[0];const state={data:{image_urls:[],video_urls:[]},price:m.price,label:m.label,prompt_max_chars:Number(m.config?.prompt_max_chars||40000)};await wzPut(Number(from.id),chat,a.userId,model,step,state);let kb:any=wzCancel;if(step==="mode")kb={inline_keyboard:[[{text:"Teks ke Video",callback_data:"wz_mode_t2v"}],[{text:"Gambar ke Video",callback_data:"wz_mode_i2v"},{text:"Referensi",callback_data:"wz_mode_r2v"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]};if(step==="video"||step==="character")kb=wzCancel;return send(chat,"🎬 <b>"+wzEsc(m.label)+"</b>\nHarga: <b>Rp"+m.price.toLocaleString("id-ID")+"</b>\n\n"+wzText({step,model_id:model,state}),kb);}
+async function wzStart(chat:number,from:any,model:string){if(!(await requireVideoCredit(chat,from)))return;const a=await getAccount(from);if(!a||a.blocked)return send(chat,"Akun belum aktif.",menuKeyboard);const models=await getPricedVideoCatalog();const m=models.find(x=>x.id===model);if(!m)return send(chat,"Model tidak aktif.",menuKeyboard);const step=wzPlan(model)[0];const state={data:{image_urls:[],video_urls:[]},price:m.price,label:m.label,prompt_max_chars:Number(m.config?.prompt_max_chars||40000)};await wzPut(Number(from.id),chat,a.userId,model,step,state);let kb:any=wzCancel;if(step==="mode")kb={inline_keyboard:[[{text:"Teks ke Video",callback_data:"wz_mode_t2v"}],[{text:"Gambar ke Video",callback_data:"wz_mode_i2v"},{text:"Referensi",callback_data:"wz_mode_r2v"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]};if(step==="video"||step==="character")kb=wzCancel;return send(chat,"🎬 <b>"+wzEsc(m.label)+"</b>\nHarga: <b>Rp"+m.price.toLocaleString("id-ID")+"</b>\n\n"+wzText({step,model_id:model,state}),kb);}
 async function wzUpload(fileId:string,uid:number,kind:string){
   if(!fileId||!["image","video"].includes(kind))throw new Error("Media Telegram tidak valid.");
   // Only a Telegram file_id is kept temporarily in the wizard session.
@@ -1068,6 +1081,7 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
  await smlPut(Number(from.id),chat,s.user_id,s.model_id,s.step,s.state);return rendered;
 }
 async function smlStart(chat:number,from:any,family:string,messageId?:number){
+ if(!(await requireVideoCredit(chat,from,messageId)))return;
  const a=await getAccount(from);if(!a||a.blocked)return send(chat,"Akun belum aktif.",menuKeyboard);
  if(!(await smlRows()).some((r:any)=>r.config?.family===family))return send(chat,"Model belum aktif.",menuKeyboard);
  const s={user_id:a.userId,model_id:"sml:"+family,step:"resolution",state:{family,data:{images:[],videos:[],audios:[]},idempotency_key:crypto.randomUUID(),message_id:messageId||null}};
