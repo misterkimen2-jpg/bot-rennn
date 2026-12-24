@@ -1097,7 +1097,7 @@ function smlCustomerError(value:any) {
  return "Generate belum dapat dimulai. Input kamu tetap tersimpan; coba lagi beberapa saat.";
 }
 async function smlSubmit(chat:number,from:any,s:any){
- const payload={prompt:s.state.data.prompt,duration:Number(s.state.data.duration),resolution:String(s.state.config.resolution),aspect_ratio:String(s.state.data.aspect_ratio),images:s.state.data.images,videos:s.state.data.videos.map((x:any)=>x.marker),audios:s.state.data.audios.map((x:any)=>typeof x==="string"?x:x.marker)};
+ const payload={prompt:s.state.data.prompt,duration:Number(s.state.data.duration),resolution:String(s.state.config.resolution),aspect_ratio:String(s.state.data.aspect_ratio),images:s.state.data.images,videos:s.state.data.videos.map((x:any)=>({marker:x.marker,duration:Number(x.duration||0)})),audios:s.state.data.audios.map((x:any)=>typeof x==="string"?x:({marker:x.marker,duration:Number(x.duration||0)}))};
  let res:any,out:any;
  try {
   res=await fetch(SUPABASE_URL+"/functions/v1/sml-generator",{method:"POST",headers:{Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({user_id:s.user_id,chat_id:chat,model:s.state.variant_model,payload,idempotency_key:s.state.idempotency_key})});
@@ -1148,7 +1148,6 @@ async function smlMedia(m:any,s:any){
  if(kind==="audio"&&d.audios.length>=limits.audios)return send(m.chat.id,"Batas audio tercapai.",wzCancel);
  if(kind==="video"&&(f==="happywan"||f==="happywan_prime")&&duration>45)return send(m.chat.id,"Video referensi HappyWan maksimal 45 detik per file.",wzCancel);
  if(kind==="audio"&&(f==="happywan"||f==="happywan_prime")&&duration>45)return send(m.chat.id,"Audio referensi HappyWan maksimal 45 detik per file.",wzCancel);
- if(kind==="audio"&&(f==="seedance_vip"||f==="seedance_flash"||f==="wan3")&&(duration<2||duration>30))return send(m.chat.id,"Durasi setiap audio referensi harus 2–30 detik.",wzCancel);
  if(kind==="video"&&f==="wan3"&&d.videos.reduce((a:number,x:any)=>a+Number(x.duration||0),0)+duration>15)return send(m.chat.id,"Total video referensi WAN 3.0 maksimal 15 detik.",wzCancel);
  if(kind==="video"&&(f==="seedance_vip"||f==="seedance_flash")&&(duration>30||d.videos.reduce((a:number,x:any)=>a+Number(x.duration||0),0)+duration>30))return send(m.chat.id,"Total video referensi Seedance maksimal 30 detik.",wzCancel);
  const marker="tgfile:"+kind+":"+fid;
