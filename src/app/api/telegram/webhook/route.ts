@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { after } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1178,7 +1179,7 @@ async function smlCheck(chat:number){
  try{const r=await fetch(SUPABASE_URL+"/functions/v1/sml-generator",{method:"POST",headers:{Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({mode:"preflight"})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)return send(chat,"❌ <b>LAYANAN VIDEO BELUM TERHUBUNG</b>\nPemeriksaan koneksi gagal. Periksa konfigurasi admin.",adminKeyboard);const lines=Object.entries(d.prices||{}).map(([k,v])=>k+": "+JSON.stringify(v)).join("\n");return send(chat,"✅ <b>LAYANAN VIDEO TERHUBUNG</b>\nSaldo layanan: Rp"+Number(d.balance||0).toLocaleString("id-ID")+"\nPenyimpanan media: "+(d.media_storage_ready?"Siap":"Belum siap")+"\n\n"+wzEsc(lines.slice(0,2500)),adminKeyboard);}catch(e){return send(chat,"❌ Pemeriksaan koneksi gagal.",adminKeyboard);}
 }
 
-export async function POST(req: Request) {
+async function processTelegramWebhook(req: Request) {
   const url = new URL(req.url);
   if (req.method === "POST" && url.pathname.endsWith("/setup")) {
     if (req.headers.get("x-setup-secret") !== SECRET) return new Response("Unauthorized", { status: 401 });
@@ -1316,4 +1317,20 @@ export async function POST(req: Request) {
     console.error("telegram webhook error", e);
     return new Response("Internal error", { status: 500 });
   }
+}
+
+// Acknowledge Telegram updates immediately, then process heavier work after
+// the HTTP response so Telegram does not wait for Supabase/provider operations.
+export async function POST(req: Request) {
+  const url = new URL(req.url);
+  if (url.pathname.endsWith("/setup")) return processTelegramWebhook(req);
+  if (req.headers.get("x-telegram-bot-api-secret-token") !== SECRET) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+  const requestCopy = req.clone();
+  after(async () => {
+    const result = await processTelegramWebhook(requestCopy);
+    if (!result.ok) console.error("telegram background update returned", result.status);
+  });
+  return new Response("ok", { status: 200 });
 }
