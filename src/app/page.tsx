@@ -250,11 +250,14 @@ export default function Home() {
   function openPriceEditor(row: Row) {
     setPricingEditor(row);
     setPricingAmount(String(row.credits_per_generation ?? ""));
+    setPricingLabel(String(row.label || row.model || ""));
   }
   async function savePriceEditor(event: FormEvent) {
     event.preventDefault();
     if (!db || !pricingEditor) return;
     const amount = Number(pricingAmount);
+    const label = pricingLabel.trim();
+    if (!label || label.length > 80) { notify("Nama model wajib diisi (maksimal 80 karakter).", "error"); return; }
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       notify("Harga harus berupa angka bulat lebih dari 0 Rupiah.", "error");
       return;
@@ -264,7 +267,7 @@ export default function Home() {
       p_id: pricingEditor.id,
       p_provider: pricingEditor.provider,
       p_model: pricingEditor.model,
-      p_label: pricingEditor.label,
+      p_label: label,
       p_credits: amount,
       p_enabled: Boolean(pricingEditor.enabled),
       p_config: pricingEditor.config || {}
@@ -277,6 +280,26 @@ export default function Home() {
     setPricingEditor(null);
     notify("Nama dan harga model berhasil diperbarui. Bot Telegram akan mengikuti nama terbaru.");
     await loadTable("pricing");
+  }
+  async function sendBroadcast(event: FormEvent) {
+    event.preventDefault();
+    const message = broadcastText.trim();
+    if (!message || Array.from(message).length > 4000) { notify("Pesan wajib diisi dan maksimal 4.000 karakter.", "error"); return; }
+    if (!window.confirm("Kirim pesan ini ke seluruh pelanggan BOT RENNN?")) return;
+    setBroadcastBusy(true); setBroadcastResult(null);
+    try {
+      const { data: auth } = await db!.auth.getSession();
+      const response = await fetch("/api/admin/telegram/broadcast", {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: "Bearer " + auth.session?.access_token },
+        body: JSON.stringify({ message })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || "Broadcast gagal.");
+      setBroadcastResult(result); setBroadcastText("");
+      notify("Broadcast selesai: " + result.sent + " terkirim, " + result.failed + " gagal.");
+    } catch (error) { notify(String(error instanceof Error ? error.message : error), "error"); }
+    finally { setBroadcastBusy(false); }
   }
   async function editSetting(row: Row) {
     const raw = window.prompt("Nilai pengaturan (JSON)", JSON.stringify(row.value ?? {})); if (raw === null) return;
@@ -310,6 +333,7 @@ export default function Home() {
       </> : tab === "generator" ? <div className="panel feature-panel"><div className="feature-icon">✧</div><h2>Generator AI</h2><p>Panel ini menyiapkan pengelolaan pekerjaan video dan harga model. Mesin generasi belum dapat diaktifkan sebelum provider API, kredensial server, endpoint job, dan proses callback/polling ditentukan.</p><div className="info-box">Belum ada provider API yang dikonfigurasi. Tidak ada saldo Rupiah yang akan dipotong untuk proses yang belum benar-benar dijalankan.</div><button className="primary-button" onClick={() => setTab("jobs")}>Lihat riwayat video</button></div>
       : tab === "users" ? <CustomersPanel rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable("users")} onAdd={r => openCredit(r,"add")} onManualTopup={r => openCredit(r,"topup")} onSubtract={r => openCredit(r,"subtract")} onStatus={changeUserStatus} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} />
       : tab === "affiliate" ? <AffiliatePanel db={db} notify={notify} />
+      : tab === "broadcast" ? <section className="panel"><div className="panel-heading"><div><h3>Kirim pesan ke pelanggan</h3><p>Pesan akan dikirim dari akun BOT RENNN ke semua akun Telegram pelanggan yang terdaftar.</p></div></div><form className="credit-form" onSubmit={sendBroadcast}><label>Isi pesan broadcast</label><textarea value={broadcastText} onChange={e => setBroadcastText(e.target.value)} rows={7} maxLength={4000} placeholder="Contoh: Halo! Selamat datang di BOT RENNN 🎉" required /><small>{broadcastText.length}/4000 karakter · Pesan teks biasa</small><div className="modal-actions"><button className="primary-button" disabled={broadcastBusy || !broadcastText.trim()}>{broadcastBusy ? "Mengirim..." : "Kirim ke semua pelanggan"}</button></div></form>{broadcastResult && <div className="info-box">Selesai. {broadcastResult.sent} pesan terkirim, {broadcastResult.failed} gagal, dari {broadcastResult.total} akun.</div>}</section>
       : table ? <DataPanel table={table} rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable(tab)} onReviewTopup={reviewTopup} onEditPricing={editPricing} onEditPrice={openPriceEditor} onTogglePricing={togglePricing} onEditSetting={editSetting} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} /> : null}
       <footer className="footer">BOT RENNN <span>•</span> Admin Console</footer>
     </section>
