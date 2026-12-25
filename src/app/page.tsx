@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 type Row = Record<string, any>;
-type TabKey = "overview" | "users" | "topups" | "affiliate" | "generator" | "pricing" | "jobs" | "transactions" | "telegram" | "settings";
+type TabKey = "overview" | "users" | "topups" | "affiliate" | "generator" | "pricing" | "jobs" | "transactions" | "telegram" | "broadcast" | "settings";
 type Profile = { id: string; display_name: string | null; role: string; status: string };
 type CreditMode = "add" | "subtract" | "topup";
 const nav: { id: TabKey; label: string; icon: string }[] = [
@@ -17,6 +17,7 @@ const nav: { id: TabKey; label: string; icon: string }[] = [
   { id: "jobs", label: "Riwayat Video", icon: "▣" },
   { id: "transactions", label: "Transaksi Rupiah", icon: "⇄" },
   { id: "telegram", label: "Akun Telegram", icon: "◉" },
+  { id: "broadcast", label: "Pesan Telegram", icon: "✉" },
   { id: "settings", label: "Pengaturan", icon: "⚙" }
 ];
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -73,6 +74,10 @@ export default function Home() {
   const [creditSaving, setCreditSaving] = useState(false);
   const [pricingEditor, setPricingEditor] = useState<Row | null>(null);
   const [pricingAmount, setPricingAmount] = useState("");
+  const [pricingLabel, setPricingLabel] = useState("");
+  const [broadcastText, setBroadcastText] = useState("");
+  const [broadcastBusy, setBroadcastBusy] = useState(false);
+  const [broadcastResult, setBroadcastResult] = useState<any>(null);
   const [pricingSaving, setPricingSaving] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 25;
@@ -270,7 +275,7 @@ export default function Home() {
       return;
     }
     setPricingEditor(null);
-    notify("Harga " + (pricingEditor.label || pricingEditor.model) + " berhasil diperbarui menjadi " + money(amount) + ". Bot Telegram akan mengikuti harga terbaru.");
+    notify("Nama dan harga model berhasil diperbarui. Bot Telegram akan mengikuti nama terbaru.");
     await loadTable("pricing");
   }
   async function editSetting(row: Row) {
@@ -308,7 +313,7 @@ export default function Home() {
       : table ? <DataPanel table={table} rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable(tab)} onReviewTopup={reviewTopup} onEditPricing={editPricing} onEditPrice={openPriceEditor} onTogglePricing={togglePricing} onEditSetting={editSetting} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} /> : null}
       <footer className="footer">BOT RENNN <span>•</span> Admin Console</footer>
     </section>
-    {pricingEditor && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !pricingSaving) setPricingEditor(null); }}><section className="credit-modal"><button className="modal-close" type="button" onClick={() => setPricingEditor(null)} disabled={pricingSaving}>×</button><span className="modal-kicker positive">ATUR HARGA MODEL</span><h2>Ubah harga generator</h2><p className="muted">{pricingEditor.label || pricingEditor.model} · Provider: {pricingEditor.provider}</p><form onSubmit={savePriceEditor} className="credit-form"><label>Harga per generasi (Rupiah)</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 11000" value={pricingAmount} onChange={e => setPricingAmount(e.target.value)} required /><p className="muted">Harga baru akan digunakan bot Telegram setelah berhasil disimpan. Status aktif/nonaktif dan konfigurasi model tidak berubah.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setPricingEditor(null)} disabled={pricingSaving}>Batal</button><button className="primary-button" disabled={pricingSaving}>{pricingSaving ? "Menyimpan..." : "Simpan harga"}</button></div></form></section></div>}
+    {pricingEditor && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !pricingSaving) setPricingEditor(null); }}><section className="credit-modal"><button className="modal-close" type="button" onClick={() => setPricingEditor(null)} disabled={pricingSaving}>×</button><span className="modal-kicker positive">ATUR HARGA MODEL</span><h2>Ubah harga generator</h2><p className="muted">ID model: {pricingEditor.model} · Provider: {pricingEditor.provider}</p><form onSubmit={savePriceEditor} className="credit-form"><label>Nama model yang tampil di Telegram</label><input type="text" maxLength={80} value={pricingLabel} onChange={e => setPricingLabel(e.target.value)} placeholder="Contoh: RENNN VIDEO PRO" required /><label>Harga per generasi (Rupiah)</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 11000" value={pricingAmount} onChange={e => setPricingAmount(e.target.value)} required /><p className="muted">Harga baru akan digunakan bot Telegram setelah berhasil disimpan. Status aktif/nonaktif dan konfigurasi model tidak berubah.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setPricingEditor(null)} disabled={pricingSaving}>Batal</button><button className="primary-button" disabled={pricingSaving}>{pricingSaving ? "Menyimpan..." : "Simpan harga"}</button></div></form></section></div>}
     {creditCustomer && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCreditCustomer(null); }}><section className="credit-modal"><button className="modal-close" onClick={() => setCreditCustomer(null)}>×</button><span className={creditMode === "subtract" ? "modal-kicker negative" : "modal-kicker positive"}>{creditMode === "topup" ? "TOP-UP MANUAL" : creditMode === "add" ? "TAMBAH SALDO" : "KURANGI SALDO"}</span><h2>{creditMode === "topup" ? "Catat top-up manual pelanggan" : creditMode === "add" ? "Tambah saldo Rupiah pelanggan" : "Kurangi saldo Rupiah pelanggan"}</h2><p className="muted">{customerLabel(creditCustomer)} · Saldo saat ini <b>Rp{number(walletBalance(creditCustomer))}</b></p><form onSubmit={submitCredit} className="credit-form"><label>Nominal Rupiah</label><input type="number" min="1" step="1" inputMode="numeric" placeholder="Contoh: 10000" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} required /><label>Keterangan transaksi</label><input type="text" maxLength={250} value={creditReason} onChange={e => setCreditReason(e.target.value)} placeholder="Alasan perubahan saldo" /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setCreditCustomer(null)}>Batal</button><button className={creditMode !== "subtract" ? "primary-button" : "danger-button"} disabled={creditSaving}>{creditSaving ? "Memproses..." : creditMode === "topup" ? "Konfirmasi top-up" : creditMode === "add" ? "Tambah saldo" : "Kurangi saldo"}</button></div></form></section></div>}
   </main>;
 }
