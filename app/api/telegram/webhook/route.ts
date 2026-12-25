@@ -70,7 +70,7 @@ const GROUP = "@botrennn_community";
 const GROUP_URL = "https://t.me/botrennn_community";
 function getDb() { return createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } }); }
 
-const BOT_RENNN_PUBLIC_URL = (process.env.BOT_RENNN_PUBLIC_URL || "https://bot-rennn-admin-bot-rennn.vercel.app").replace(/\\/$/, "");
+const BOT_RENNN_PUBLIC_URL = (process.env.BOT_RENNN_PUBLIC_URL || "https://bot-rennn.kosting.my.id").replace(/\\/$/, "");
 async function createDownloadLink(job: any) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = Array.from(bytes).map((x: number) => x.toString(16).padStart(2, "0")).join("");
