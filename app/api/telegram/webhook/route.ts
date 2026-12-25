@@ -612,7 +612,7 @@ async function handleAction(chatId: number, from: any, action: string, messageId
     case "affiliate_payout":
       return handleAffiliateAction(chatId, from, action, messageId);
     case "menu_history": {
-      const { data: jobs } = await getDb().from("generation_jobs").select("id,status,model,credits_charged,result_url,created_at").eq("user_id", acc.userId).order("created_at", { ascending: false }).limit(8);
+      const { data: jobs } = await getDb().from("generation_jobs").select("id,user_id,status,model,credits_charged,result_url,created_at").eq("user_id", acc.userId).order("created_at", { ascending: false }).limit(8);
       if (!jobs?.length) return send(chatId, "📜 <b>RIWAYAT VIDEO</b>\n\nBelum ada riwayat pembuatan video.", menuKeyboard);
       const lines = await Promise.all(jobs.map(async (j: any, i: number) => {
         const download = j.status === "completed" && j.result_url ? await createDownloadLink(j).catch(() => "") : "";
