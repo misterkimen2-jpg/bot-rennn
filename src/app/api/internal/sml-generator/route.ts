@@ -360,7 +360,7 @@ async function handleRequest(req: Request) {
       if (!SML_KEY) return Response.json({ ok: false, connection: "missing_key", api_key_configured: false, error: "SML_API_KEY belum diatur di Supabase Secrets." }, { status: 503 });
       const [types, prices, balance] = await Promise.all([sml("/types"), sml("/prices"), sml("/balance")]);
       return Response.json({
-        ok: true, connection: "connected", api_key_configured: true, media_storage_ready: true, result_storage_ready: true, output_max_bytes: SML_OUTPUT_MAX_BYTES,
+        ok: true, connection: "connected", api_key_configured: true, media_relay_ready: true, result_storage_ready: true, output_max_bytes: SML_OUTPUT_MAX_BYTES,
         types: types.types || types.data || types,
         prices: prices.prices || prices.data?.prices || {},
         balance: Number(balance.balance || balance.data?.balance || 0),
