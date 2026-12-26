@@ -1,15 +1,15 @@
 import { after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-const SUPABASE_URL = process.env["SUPABASE_URL") || "";
-const SERVICE = process.env["SUPABASE_SERVICE_ROLE_KEY") || "";
-const SML_KEY = process.env["SML_API_KEY") || "";
-const TG = process.env["TELEGRAM_BOT_TOKEN") || "";
+const SUPABASE_URL = process.env.SUPABASE_URL || "";
+const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const SML_KEY = process.env.SML_API_KEY || "";
+const TG = process.env.TELEGRAM_BOT_TOKEN || "";
 const SML_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
 const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
 const EdgeRuntime = { waitUntil: (task: Promise<unknown>) => after(async () => { await task; }) };
 
-const BOT_RENNN_PUBLIC_URL = (process.env["BOT_RENNN_PUBLIC_URL") || "https://bot-rennn.kosting.my.id").replace(/\/$/, "");
+const BOT_RENNN_PUBLIC_URL = (process.env.BOT_RENNN_PUBLIC_URL || "https://bot-rennn.kosting.my.id").replace(/\/$/, "");
 async function createDownloadLink(job: any) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = Array.from(bytes).map(x => x.toString(16).padStart(2, "0")).join("");
