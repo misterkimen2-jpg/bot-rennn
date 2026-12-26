@@ -11,7 +11,8 @@ async function proxy(req: Request, context: { params: Promise<{ token: string }>
   if (!SUPABASE_URL) return new Response("Layanan unduhan BOT RENNN sedang tidak tersedia.", { status: 503 });
 
   try {
-    const upstreamUrl = new URL(SUPABASE_URL.replace(/\\/$/, "") + "/functions/v1/video-download");
+    const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
+    const upstreamUrl = new URL(baseUrl + "/functions/v1/video-download");
     upstreamUrl.searchParams.set("token", token);
     const headers = new Headers();
     const range = req.headers.get("range");
