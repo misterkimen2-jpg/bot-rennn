@@ -1179,7 +1179,7 @@ async function smlCheck(chat:number){
  try{const r=await fetch(SUPABASE_URL+"/functions/v1/sml-generator",{method:"POST",headers:{Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({mode:"preflight"})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)return send(chat,"❌ <b>LAYANAN VIDEO BELUM TERHUBUNG</b>\nPemeriksaan koneksi gagal. Periksa konfigurasi admin.",adminKeyboard);const lines=Object.entries(d.prices||{}).map(([k,v])=>k+": "+JSON.stringify(v)).join("\n");return send(chat,"✅ <b>LAYANAN VIDEO TERHUBUNG</b>\nSaldo layanan: Rp"+Number(d.balance||0).toLocaleString("id-ID")+"\nPenyimpanan media: "+(d.media_storage_ready?"Siap":"Belum siap")+"\n\n"+wzEsc(lines.slice(0,2500)),adminKeyboard);}catch(e){return send(chat,"❌ Pemeriksaan koneksi gagal.",adminKeyboard);}
 }
 
-async function processTelegramWebhook(req: Request) {
+async function processTelegramWebhook(req: Request, parsedUpdate?: any) {
   const url = new URL(req.url);
   if (req.method === "POST" && url.pathname.endsWith("/setup")) {
     if (req.headers.get("x-setup-secret") !== SECRET) return new Response("Unauthorized", { status: 401 });
@@ -1198,7 +1198,7 @@ async function processTelegramWebhook(req: Request) {
     catch (menuError) { console.error("telegram menu setup failed", menuError); }
   }
   try {
-    const update = await req.json();
+    const update = parsedUpdate ?? await req.json();
     if (update.callback_query) {
       const q = update.callback_query;
       await telegram("answerCallbackQuery", { callback_query_id: q.id });
@@ -1327,9 +1327,28 @@ export async function POST(req: Request) {
   if (req.headers.get("x-telegram-bot-api-secret-token") !== SECRET) {
     return new Response("Unauthorized", { status: 401 });
   }
-  const requestCopy = req.clone();
+
+  // Read and parse the Telegram body exactly once, before scheduling background work.
+  // Cloning/consuming the Request body inside after() can produce an empty stream
+  // on some runtimes, which caused "Unexpected end of JSON input".
+  let update: any;
+  try {
+    const rawBody = await req.text();
+    if (!rawBody.trim()) {
+      console.error("telegram webhook received an empty update body");
+      return new Response("ok", { status: 200 });
+    }
+    update = JSON.parse(rawBody);
+    if (!update || typeof update !== "object" || Array.isArray(update)) {
+      return new Response("Invalid update", { status: 400 });
+    }
+  } catch (error) {
+    console.error("telegram webhook received invalid JSON", String(error));
+    return new Response("Invalid update", { status: 400 });
+  }
+
   after(async () => {
-    const result = await processTelegramWebhook(requestCopy);
+    const result = await processTelegramWebhook(req, update);
     if (!result.ok) console.error("telegram background update returned", result.status);
   });
   return new Response("ok", { status: 200 });
