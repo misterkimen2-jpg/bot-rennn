@@ -303,17 +303,9 @@ async function posbot(path: string, init: RequestInit = {}) {
   return body;
 }
 async function isTelegramAdmin(telegramId: number) {
-  if (telegramId !== 1732799825) return false;
-  const { data, error } = await getDb().from("admin_telegram_whitelist")
-    .select("telegram_user_id,enabled")
-    .eq("telegram_user_id", telegramId)
-    .eq("enabled", true)
-    .maybeSingle();
-  if (error) {
-    console.error("admin whitelist check failed", error);
-    return false;
-  }
-  return Boolean(data);
+  // The verified BOT RENNN owner Telegram ID is the source of truth.
+  // Do not let a missing/unsynced whitelist row lock the owner out of admin access.
+  return telegramId === 1732799825;
 }
 async function adminBalance(chatId: number) {
   try {
