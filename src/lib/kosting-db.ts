@@ -14,6 +14,11 @@ function ident(value: string) {
   if (!/^[a-zA-Z_][a-zA-Z0-9_$]*$/.test(value)) throw new Error("Identifier database tidak valid.");
   return '"' + value.replaceAll('"', '""') + '"';
 }
+function splitSelect(value:string) {
+  const out:string[]=[]; let depth=0,start=0;
+  for(let i=0;i<value.length;i++){ const ch=value[i]; if(ch==='(') depth++; else if(ch===')') depth--; else if(ch===','&&depth===0){out.push(value.slice(start,i).trim());start=i+1;} }
+  out.push(value.slice(start).trim()); return out.filter(Boolean);
+}
 function columns(value: string) {
   if (!value || value.trim() === "*") return "*";
   return value.split(",").map(x => {
@@ -114,8 +119,35 @@ class QueryBuilder implements PromiseLike<DbResult> {
         const order = this.orders.length ? " ORDER BY " + this.orders.map(x => ident(x.column) + (x.ascending ? " ASC" : " DESC")).join(", ") : "";
         const limit = this.maxRows === null ? "" : " LIMIT " + this.maxRows;
         const offset = this.offset === null ? "" : " OFFSET " + this.offset;
-        const result = await pool().query("SELECT " + columns(this.selected) + " FROM " + table + where + order + limit + offset, params);
+        const selectParts = splitSelect(this.selected);
+        const hasRelations = selectParts.some(part => part.includes("("));
+        const baseParts = selectParts.filter(part => !part.includes("("));
+        const baseSelection = hasRelations ? (baseParts.includes("*") || !baseParts.length ? "*" : baseParts.join(",")) : this.selected;
+        const result = await pool().query("SELECT " + columns(baseSelection) + " FROM " + table + where + order + limit + offset, params);
         let data: any = result.rows;
+        if (hasRelations && Array.isArray(data) && data.length) {
+          if (this.table === "profiles" && this.selected.includes("wallets(")) {
+            const ids = data.map(row => row.id).filter(Boolean);
+            const [wallets, accounts] = await Promise.all([
+              pool().query("SELECT user_id,balance FROM public.wallets WHERE user_id = ANY($1::uuid[])", [ids]),
+              pool().query("SELECT user_id,telegram_username,telegram_first_name,telegram_last_name FROM public.telegram_accounts WHERE user_id = ANY($1::uuid[])", [ids])
+            ]);
+            const walletMap = new Map(wallets.rows.map(row => [String(row.user_id), row]));
+            const accountMap = new Map(accounts.rows.map(row => [String(row.user_id), row]));
+            data = data.map(row => ({...row, wallets: walletMap.get(String(row.id)) || null, telegram_accounts: accountMap.get(String(row.id)) || null}));
+          } else if (this.table === "topup_requests" && this.selected.includes("profiles!topup_requests_user_id_fkey")) {
+            const ids = [...new Set(data.map(row => row.user_id).filter(Boolean))];
+            const [profiles, accounts] = await Promise.all([
+              pool().query("SELECT id,display_name FROM public.profiles WHERE id = ANY($1::uuid[])", [ids]),
+              pool().query("SELECT user_id,telegram_username FROM public.telegram_accounts WHERE user_id = ANY($1::uuid[])", [ids])
+            ]);
+            const accountMap = new Map(accounts.rows.map(row => [String(row.user_id), row]));
+            const profileMap = new Map(profiles.rows.map(row => [String(row.id), {...row, telegram_accounts: accountMap.get(String(row.id)) || null}]));
+            data = data.map(row => ({...row, profiles: profileMap.get(String(row.user_id)) || null}));
+          } else {
+            throw new Error("Relasi select belum didukung untuk tabel " + this.table + ".");
+          }
+        }
         if (this.singleMode === "single") {
           if (data.length !== 1) throw Object.assign(new Error("Expected exactly one row, received " + data.length), { code: "PGRST116" });
           data = data[0];
