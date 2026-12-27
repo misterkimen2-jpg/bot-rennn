@@ -66,7 +66,7 @@ export async function POST(req: Request) {
     }));
     for (const result of results) {
       if (result.ok) sent++;
-      else failures.push({ chat_id: result.chatId, error: result.error });
+      else failures.push({ chat_id: Number(result.chatId), error: String(result.error) });
     }
   }
   return Response.json({
