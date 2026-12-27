@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "node scripts/migrate-supabase-to-kosting.mjs && next start"
+    "start": "node scripts/migrate-kosting-schema.mjs && next start"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
