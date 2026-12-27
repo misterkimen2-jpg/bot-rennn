@@ -1113,3 +1113,29 @@ $function$
 
 DROP TRIGGER IF EXISTS affiliate_commission_after_topup ON public.credit_transactions;
 CREATE TRIGGER affiliate_commission_after_topup AFTER INSERT ON public.credit_transactions FOR EACH ROW EXECUTE FUNCTION private.on_topup_credit_transaction();
+
+
+CREATE SCHEMA IF NOT EXISTS migration_archive;
+CREATE TABLE IF NOT EXISTS migration_archive.runs (
+  id bigserial PRIMARY KEY,
+  migration_key text NOT NULL UNIQUE,
+  completed_at timestamptz NOT NULL DEFAULT now(),
+  counts jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE IF NOT EXISTS migration_archive.storage_buckets (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  is_public boolean NOT NULL DEFAULT false,
+  migrated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS auth.identities (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  provider_id text NOT NULL,
+  identity_data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  last_sign_in_at timestamptz,
+  created_at timestamptz,
+  updated_at timestamptz,
+  UNIQUE(provider, provider_id)
+);
