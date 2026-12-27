@@ -88,9 +88,15 @@ async function insertRows(client, schema, table, rows) {
   return inserted;
 }
 
+console.log("[db-migration] reading Supabase auth and 22 public tables");
 const [authUsers, sourceTables] = await Promise.all([
   fetchAuthUsers(),
-  Promise.all(tableOrder.map(async (table) => [table, await fetchAllRows(table)]))
+  Promise.all(tableOrder.map(async (table) => {
+    console.log("[db-migration] reading table", table);
+    const rows = await fetchAllRows(table);
+    console.log("[db-migration] read", table, rows.length);
+    return [table, rows];
+  }))
 ]);
 const tableData = Object.fromEntries(sourceTables);
 const bucketsResult = await source.storage.listBuckets();
@@ -98,6 +104,7 @@ if (bucketsResult.error) throw new Error("[db-migration] Failed reading storage 
 const buckets = bucketsResult.data || [];
 
 const schemaSql = await readFile(join(process.cwd(), "db/migrations/001_kosting_schema.sql"), "utf8");
+console.log("[db-migration] fetched auth users:", authUsers.length, "storage buckets:", buckets.length);
 const client = await pool.connect();
 try {
   const exists = await client.query("SELECT to_regclass('migration_archive.runs') AS marker_table");
@@ -110,8 +117,10 @@ try {
       throw new Error("[db-migration] Archive schema exists without completion marker; refusing an unsafe automatic retry.");
     }
   } else {
+    console.log("[db-migration] creating target schema");
     await client.query("BEGIN");
     await client.query(schemaSql);
+    console.log("[db-migration] schema created; copying rows");
     const authRows = authUsers.map((user) => ({
       id: user.id,
       email: user.email || null,
@@ -140,6 +149,7 @@ try {
     await client.query("DROP TRIGGER IF EXISTS affiliate_commission_after_topup ON public.credit_transactions");
     for (const table of tableOrder) {
       counts[table] = await insertRows(client, "public", table, tableData[table] || []);
+      console.log("[db-migration] copied", table, counts[table]);
     }
     for (const bucket of buckets) {
       await client.query(
