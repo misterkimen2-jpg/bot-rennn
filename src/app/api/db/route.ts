@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/kosting-db";
+import { readAdminSession } from "@/lib/admin-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,19 +18,17 @@ const RPCS = new Set([
   "admin_record_affiliate_payout","admin_set_user_status","admin_review_topup"
 ]);
 async function authorize(request: NextRequest, db: any) {
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (!token) return { ok:false as const, status:401, message:"Sesi login tidak ditemukan." };
-  const auth = await db.auth.getUser(token);
-  if (auth.error || !auth.data.user?.id) return { ok:false as const, status:401, message:"Sesi login tidak valid." };
-  const profile = await db.from("profiles").select("role,status").eq("id",auth.data.user.id).maybeSingle();
+  const session = readAdminSession(request);
+  if (!session) return { ok:false as const, status:401, message:"Sesi login tidak ditemukan atau sudah kedaluwarsa." };
+  const profile = await db.from("profiles").select("id,role,status").eq("id",session.userId).maybeSingle();
   if (profile.error || !profile.data || profile.data.role !== "admin" || profile.data.status !== "active") {
-    return { ok:false as const, status:403, message:"Akses khusus administrator." };
+    return { ok:false as const, status:403, message:"Akses khusus administrator aktif." };
   }
-  return { ok:true as const, userId:auth.data.user.id };
+  return { ok:true as const, userId:session.userId };
 }
 export async function POST(request:NextRequest) {
   try {
-    const db = createClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "");
+    const db = createClient();
     const auth = await authorize(request, db);
     if (!auth.ok) return NextResponse.json({data:null,error:{message:auth.message}},{status:auth.status});
     db.setUserId(auth.userId);
