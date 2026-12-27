@@ -91,7 +91,7 @@ async function resolveMedia(payload:any) {
 }
 async function cleanupJobMedia(_job:any) { return; }
 async function sml(path: string, init: RequestInit = {}) {
-  if (!SML_KEY) throw new Error("SML_API_KEY belum diatur di Supabase Secrets.");
+  if (!SML_KEY) throw new Error("SML_API_KEY belum diatur di environment Kosting.");
   const res = await fetch(SML_BASE + path, {
     ...init,
     headers: { "X-SML-Key": SML_KEY, "Content-Type": "application/json", ...(init.headers || {}) },
@@ -337,7 +337,7 @@ async function submit(body: any) {
     if (!providerJobId) throw new Error("SML tidak mengembalikan job_id; job tetap tersimpan untuk pemulihan.");
     await db.from("generation_jobs").update({ status: "processing", provider_job_id: providerJobId, started_at: new Date().toISOString() }).eq("id", jobId);
     const { data: current } = await db.from("generation_jobs").select("*").eq("id", jobId).maybeSingle();
-    if (current?.telegram_chat_id) await notify(chatId, "⏳ <b>Generate SML sedang diproses</b>\nModel: " + String(model.label) + "\nBiaya: Rp" + price.toLocaleString("id-ID") + "\nHasil akan dikirim otomatis setelah selesai.");
+    if (current?.telegram_chat_id) await notify(chatId, "⏳ <b>BOT RENNN sedang memproses video</b>\nModel: " + String(model.label) + "\nBiaya: Rp" + price.toLocaleString("id-ID") + "\nHasil akan dikirim otomatis setelah selesai.");
     EdgeRuntime.waitUntil(pollJob(jobId));
     return { ok: true, job_id: providerJobId, status: "processing", price: Number(job?.credits_charged || 0), list_price: price };
   } catch (error) {
