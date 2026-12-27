@@ -75,7 +75,7 @@ async function insertRows(client, schema, table, rows) {
     const values = [];
     const valueSql = batch.map((row) => {
       const marks = columns.map((column) => {
-        values.push(row[column] === undefined ? null : row[column]);
+        values.push(row[column] === undefined ? null : (Array.isArray(row[column]) ? JSON.stringify(row[column]) : row[column]));
         return "$" + values.length;
       });
       return "(" + marks.join(",") + ")";
