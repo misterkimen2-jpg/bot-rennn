@@ -253,7 +253,7 @@ async function submit(body: any) {
     .select("model,label,credits_per_generation,enabled,config")
     .eq("provider", "sml").eq("model", modelId).eq("enabled", true).maybeSingle();
   if (modelError || !model) throw new Error("Model SML tidak aktif atau tidak ditemukan.");
-  if (!SML_KEY) throw new Error("SML_API_KEY belum diatur di Supabase Secrets.");
+  if (!SML_KEY) throw new Error("SML_API_KEY belum diatur di environment Kosting.");
   const config = model.config || {};
   const incomingPayload = body.payload || {};
   const payload = incomingPayload;
@@ -357,7 +357,7 @@ async function handleRequest(req: Request) {
   try {
     const body = await req.json();
     if (body.mode === "preflight") {
-      if (!SML_KEY) return Response.json({ ok: false, connection: "missing_key", api_key_configured: false, error: "SML_API_KEY belum diatur di Supabase Secrets." }, { status: 503 });
+      if (!SML_KEY) return Response.json({ ok: false, connection: "missing_key", api_key_configured: false, error: "SML_API_KEY belum diatur di environment Kosting." }, { status: 503 });
       const [types, prices, balance] = await Promise.all([sml("/types"), sml("/prices"), sml("/balance")]);
       return Response.json({
         ok: true, connection: "connected", api_key_configured: true, media_relay_ready: true, result_storage_ready: true, output_max_bytes: SML_OUTPUT_MAX_BYTES,
