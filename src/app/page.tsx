@@ -20,9 +20,7 @@ const nav: { id: TabKey; label: string; icon: string }[] = [
   { id: "broadcast", label: "Pesan Telegram", icon: "✉" },
   { id: "settings", label: "Pengaturan", icon: "⚙" }
 ];
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-const db: any = url && key ? createBrowserClient(url, key) : null;
+const db: any = createBrowserClient();
 const tableByTab: Partial<Record<TabKey, string>> = {
   users: "profiles", topups: "topup_requests", pricing: "generation_pricing",
   jobs: "generation_jobs", transactions: "credit_transactions",
@@ -56,9 +54,9 @@ const walletBalance = (row: Row) => Number(Array.isArray(row.wallets) ? row.wall
 export default function Home() {
   const [session, setSession] = useState<any>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [sending, setSending] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
+
   const [notice, setNotice] = useState("");
   const [noticeType, setNoticeType] = useState<"success" | "error">("success");
   const [tab, setTab] = useState<TabKey>("overview");
@@ -187,12 +185,12 @@ export default function Home() {
   useEffect(() => { if (profile) { void loadStats(); if (tab !== "overview" && tab !== "generator") void loadTable(tab); } }, [profile, tab, loadStats, loadTable]);
   async function sendLogin(event: FormEvent) {
     event.preventDefault();
-    if (!db || !email.trim()) return;
-    setSending(true); setNotice(""); setOtpSent(false);
-    const { error } = await db.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: window.location.origin } });
+    if (!db || !password) return;
+    setSending(true); setNotice("");
+    const { error } = await db.auth.signInWithPassword({ password });
     setSending(false);
-    if (error) notify("Link login gagal dikirim: " + error.message, "error");
-    else { setOtpSent(true); notify("Link login dikirim. Buka email admin pada perangkat ini."); }
+    if (error) notify("Login admin gagal: " + error.message, "error");
+    else { setPassword(""); notify("Login berhasil. Memuat panel admin."); }
   }
   async function signOut() { if (!db) return; await db.auth.signOut(); setSession(null); setProfile(null); setRows([]); setTab("overview"); }
   async function runRpc(name: string, args: Row, success: string) {
@@ -339,8 +337,7 @@ export default function Home() {
   const active = nav.find(item => item.id === tab)!;
   const table = tableByTab[tab];
 
-  if (!db) return <main className="login-shell"><section className="login-card"><div className="brand-mark">R</div><p className="eyebrow">BOT RENNN</p><h1>Konfigurasi belum lengkap</h1><p className="muted">NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY belum dipasang untuk autentikasi admin.</p></section></main>;
-  if (!session || !profile) return <main className="login-shell"><section className="login-card"><div className="brand-mark">R</div><p className="eyebrow">BOT RENNN · ADMIN</p><h1>Masuk ke panel admin</h1><p className="muted">Gunakan email administrator yang sudah terdaftar.</p><form className="login-form" onSubmit={sendLogin}><label htmlFor="email">Email admin</label><input id="email" type="email" autoComplete="email" placeholder="nama@email.com" value={email} onChange={e => setEmail(e.target.value)} required /><button className="primary-button" disabled={sending}>{sending ? "Mengirim..." : "Kirim link login"}</button></form>{otpSent && <p className="success-note">Link login sudah dikirim. Periksa kotak masuk dan folder spam.</p>}{notice && <p className={noticeType === "error" ? "notice" : "success-note"}>{notice}</p>}<p className="login-foot">Login email OTP tetap terverifikasi; data aplikasi disimpan di PostgreSQL Kosting.</p></section></main>;
+  if (!session || !profile) return <main className="login-shell"><section className="login-card"><div className="brand-mark">R</div><p className="eyebrow">BOT RENNN · ADMIN</p><h1>Masuk ke panel admin</h1><p className="muted">Masukkan password administrator yang disimpan di Environment Variables Kosting.</p><form className="login-form" onSubmit={sendLogin}><label htmlFor="password">Password admin</label><input id="password" type="password" autoComplete="current-password" placeholder="Password admin" value={password} onChange={e => setPassword(e.target.value)} required minLength={16} /><button className="primary-button" disabled={sending || !password}>{sending ? "Memeriksa..." : "Masuk ke panel"}</button></form>{notice && <p className={noticeType === "error" ? "notice" : "success-note"}>{notice}</p>}<p className="login-foot">Autentikasi admin menggunakan sesi aman dari server Kosting. Data aplikasi tersimpan di PostgreSQL Kosting.</p></section></main>
 
   return <main className="app-shell">
     <aside className="sidebar"><div className="brand"><div className="brand-mark small">R</div><div><strong>BOT RENNN</strong><span>ADMIN CONSOLE</span></div></div><div className="nav-caption">MENU UTAMA</div><nav>{nav.map(item => <button key={item.id} className={tab === item.id ? "nav-item active" : "nav-item"} onClick={() => { setTab(item.id); setSearch(""); setNotice(""); setPage(1); }}><span className="nav-icon">{item.icon}</span>{item.label}</button>)}</nav><div className="sidebar-bottom"><span className="online-dot" /> Admin aktif <b>●</b></div></aside>
