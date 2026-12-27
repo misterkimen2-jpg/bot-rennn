@@ -553,7 +553,12 @@ async function submit(body: any) {
   if (!Number.isSafeInteger(price) || price <= 0) throw new Error("Harga jual model tidak valid.");
   const { data: profile, error: profileError } = await db.from("profiles").select("role,status").eq("id", userId).maybeSingle();
   if (profileError || !profile || profile.status !== "active") throw new Error("Akun belum aktif atau tidak ditemukan.");
-  const isAdmin = profile.role === "admin";
+  // The verified BOT RENNN owner is identified by the linked Telegram account.
+  // This keeps owner generation free even when the legacy profile role is still "user".
+  const { data: telegramLink, error: telegramLinkError } = await db.from("telegram_accounts")
+    .select("telegram_user_id").eq("user_id", userId).maybeSingle();
+  if (telegramLinkError) throw telegramLinkError;
+  const isAdmin = profile.role === "admin" || Number(telegramLink?.telegram_user_id) === 1732799825;
 
   // Preflight provider endpoints before deducting a customer's balance.
   const [models, providerBalance] = await Promise.all([posbot("/models"), posbot("/balance")]);
