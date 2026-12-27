@@ -16,7 +16,7 @@ const RPCS = new Set([
   "admin_save_platform_setting","admin_update_affiliate_settings","admin_set_affiliate_status",
   "admin_record_affiliate_payout","admin_set_user_status","admin_review_topup"
 ]);
-const db = createClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_ANON_KEY || "");
+const db = createClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "");
 
 async function authorize(request: NextRequest) {
   const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
