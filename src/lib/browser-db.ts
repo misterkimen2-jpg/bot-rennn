@@ -52,6 +52,18 @@ export function createBrowserClient(url:string,key:string){
   return {
     auth:authClient.auth,
     from:(table:string)=>new BrowserQuery(table),
+    functions:{
+      async invoke(name:string,options:{body?:any}={}){
+        try{
+          const {data}=await authClient.auth.getSession();
+          const route=name==="admin-video-gallery"?"/api/admin/video-gallery":null;
+          if(!route)return {data:null,error:{message:"Fungsi tidak ditemukan."}};
+          const response=await fetch(route,{method:"POST",headers:{"content-type":"application/json",Authorization:"Bearer "+(data.session?.access_token||"")},body:JSON.stringify(options.body||{})});
+          const body=await response.json().catch(()=>({}));
+          return response.ok?{data:body,error:null}:{data:null,error:{message:body.error||"Permintaan galeri gagal."}};
+        }catch(error:any){return {data:null,error:{message:error?.message||"Permintaan galeri gagal."}};}
+      }
+    },
     async rpc(name:string,args:Record<string,unknown>={}){
       try{
         const {data}=await authClient.auth.getSession();
