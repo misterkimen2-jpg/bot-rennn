@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/kosting-db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
