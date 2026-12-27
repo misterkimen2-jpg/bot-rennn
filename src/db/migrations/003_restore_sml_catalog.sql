@@ -27,7 +27,7 @@ VALUES
   ('sml','happy-wan-prime-1080p','HappyWan Prime 1080p',22000,false,
    '{"integration":"sml","family":"happywan_prime","sml_type":"happy-wan-prime","resolution":"1080p","duration_options":[5,15,25,30,35,45],"aspect_ratio_options":["16:9","9:16","1:1","4:3","3:4"],"provider_cost_idr":17000,"category":"HappyWan Prime","prompt_max_chars":14000}'::jsonb)
 ON CONFLICT (provider, model) DO UPDATE SET
-  label = EXCLUDED.label,
+  label = CASE WHEN current_row.label IS NULL OR btrim(current_row.label) = '' THEN EXCLUDED.label ELSE current_row.label END,
   credits_per_generation = CASE
     WHEN current_row.credits_per_generation <= 0
     THEN EXCLUDED.credits_per_generation
