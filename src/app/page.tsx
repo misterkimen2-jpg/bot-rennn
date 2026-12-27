@@ -348,7 +348,7 @@ export default function Home() {
         <div className="stats-grid"><Stat title="Total pelanggan" value={stats.users} icon="♙" /><Stat title="Top up menunggu" value={stats.pending} icon="◷" /><Stat title="Total pekerjaan video" value={stats.jobs} icon="▣" /><Stat title="Total saldo Rupiah" value={stats.credits} icon="✦" /></div>
         <div className="quick-grid"><button className="quick-card" onClick={() => setTab("users")}><b>♙</b><span>Kelola pelanggan</span><small>Tambah / kurangi saldo Rupiah</small></button><button className="quick-card" onClick={() => setTab("topups")}><b>＋</b><span>Periksa top up</span><small>{number(stats.pending)} menunggu persetujuan</small></button><button className="quick-card" onClick={() => setTab("transactions")}><b>⇄</b><span>Riwayat Rupiah</span><small>Lihat seluruh transaksi</small></button><button className="quick-card" onClick={() => setTab("pricing")}><b>◇</b><span>Harga generator</span><small>Atur biaya penggunaan</small></button></div>
         <div className="panel"><div className="panel-heading"><div><h3>Ringkasan sistem</h3><p>Data langsung dari database BOT RENNN.</p></div><button className="secondary-button" onClick={() => { void loadStats(); notify("Ringkasan diperbarui."); }}>↻ Perbarui</button></div><div className="summary-list"><div><span>Total permintaan top up</span><b>{number(stats.topups)}</b></div><div><span>Total transaksi Rupiah</span><b>{number(stats.transactions)}</b></div><div><span>Total saldo seluruh pelanggan</span><b>Rp{number(stats.credits)}</b></div></div></div>
-      </> : tab === "generator" ? <div className="panel feature-panel"><div className="feature-icon">✧</div><h2>Generator AI</h2><p>Panel ini menyiapkan pengelolaan pekerjaan video dan harga model. Mesin generasi belum dapat diaktifkan sebelum provider API, kredensial server, endpoint job, dan proses callback/polling ditentukan.</p><div className="info-box">Belum ada provider API yang dikonfigurasi. Tidak ada saldo Rupiah yang akan dipotong untuk proses yang belum benar-benar dijalankan.</div><button className="primary-button" onClick={() => setTab("jobs")}>Lihat riwayat video</button></div>
+      </> : tab === "generator" ? <GeneratorPanel db={db} onManagePricing={() => setTab("pricing")} onViewJobs={() => setTab("jobs")} />
       : tab === "users" ? <CustomersPanel rows={pagedRows} loading={loading} search={search} onSearch={v => {setSearch(v);setPage(1);}} onRefresh={() => void loadTable("users")} onAdd={r => openCredit(r,"add")} onManualTopup={r => openCredit(r,"topup")} onSubtract={r => openCredit(r,"subtract")} onStatus={changeUserStatus} page={page} pageSize={pageSize} total={filteredRows.length} onPage={setPage} />
       : tab === "affiliate" ? <AffiliatePanel db={db} notify={notify} />
       : tab === "broadcast" ? <section className="panel"><div className="panel-heading"><div><h3>Kirim pesan ke pelanggan</h3><p>Pesan akan dikirim dari akun BOT RENNN ke semua akun Telegram pelanggan yang terdaftar.</p></div></div><form className="credit-form" onSubmit={sendBroadcast}><label>Isi pesan broadcast</label><textarea value={broadcastText} onChange={e => setBroadcastText(e.target.value)} rows={7} maxLength={4000} placeholder="Contoh: Halo! Selamat datang di BOT RENNN 🎉" required /><small>{broadcastText.length}/4000 karakter · Pesan teks biasa</small><div className="modal-actions"><button className="primary-button" disabled={broadcastBusy || !broadcastText.trim()}>{broadcastBusy ? "Mengirim..." : "Kirim ke semua pelanggan"}</button></div></form>{broadcastResult && <div className="info-box">Selesai. {broadcastResult.sent} pesan terkirim, {broadcastResult.failed} gagal, dari {broadcastResult.total} akun.</div>}</section>
@@ -515,3 +515,46 @@ function DataPanel({table,rows,loading,search,onSearch,onRefresh,onReviewTopup,o
   </div>;
 }
 function Pagination({page,pageSize,total,onPage}:{page:number;pageSize:number;total:number;onPage:(p:number)=>void}) { const pages=Math.max(1,Math.ceil(total/pageSize));return <div className="pagination"><span>Menampilkan {total===0?0:(page-1)*pageSize+1}–{Math.min(page*pageSize,total)} dari {number(total)}</span><div><button disabled={page<=1} onClick={()=>onPage(page-1)}>‹ Sebelumnya</button><b>{page}/{pages}</b><button disabled={page>=pages} onClick={()=>onPage(page+1)}>Berikutnya ›</button></div></div>; }
+
+function GeneratorPanel({db,onManagePricing,onViewJobs}:{db:any;onManagePricing:()=>void;onViewJobs:()=>void}) {
+ const [models,setModels]=useState<Row[]>([]);
+ const [jobs,setJobs]=useState<Row[]>([]);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState("");
+ const [refreshing,setRefreshing]=useState(false);
+ const load=useCallback(async()=>{
+  if(!db)return;
+  setRefreshing(true);setError("");
+  const [m,j]=await Promise.all([
+   db.from("generation_pricing").select("id,provider,model,label,credits_per_generation,enabled,config,updated_at").order("provider").order("label").limit(500),
+   db.from("generation_jobs").select("id,status").order("created_at",{ascending:false}).limit(500)
+  ]);
+  if(m.error){setModels([]);setError("Gagal memuat model: "+m.error.message);}else setModels(m.data||[]);
+  if(j.error)setJobs([]);else setJobs(j.data||[]);
+  setLoading(false);setRefreshing(false);
+ },[db]);
+ useEffect(()=>{void load();},[load]);
+ const active=models.filter(x=>x.enabled);
+ const processing=jobs.filter(x=>["queued","processing","running"].includes(String(x.status).toLowerCase()));
+ const completed=jobs.filter(x=>x.status==="completed");
+ const failed=jobs.filter(x=>["failed","cancelled"].includes(String(x.status).toLowerCase()));
+ const providers=[...new Set(models.map(x=>String(x.provider||"Tidak diketahui")))];
+ return <div className="generator-dashboard">
+  <div className="welcome-card"><div><span className="pill">● PUSAT KONTROL GENERATOR</span><h2>Generator AI</h2><p>Pantau katalog model, status aktivasi, konfigurasi, dan aktivitas video BOT RENNN.</p></div><div className="welcome-orb">✧</div></div>
+  {error&&<div className="notice-banner error-banner">{error}</div>}
+  <div className="stats-grid"><Stat title="Model terdaftar" value={models.length} icon="✧"/><Stat title="Model aktif" value={active.length} icon="●"/><Stat title="Sedang diproses" value={processing.length} icon="◷"/><Stat title="Video selesai" value={completed.length} icon="▣"/></div>
+  <div className="panel"><div className="panel-heading"><div><h3>Status konfigurasi</h3><p>Informasi dari database Kosting. Status API provider tidak diklaim online tanpa pemeriksaan langsung.</p></div><button className="secondary-button" onClick={()=>void load()} disabled={refreshing}>{refreshing?"Memuat...":"↻ Perbarui"}</button></div>
+   <div className="summary-list"><div><span>Katalog PostgreSQL</span><b>{loading?"Memeriksa...":error?"Perlu pemeriksaan":"Terhubung"}</b></div><div><span>Provider yang terdaftar</span><b>{providers.length?providers.join(", "):"Belum ada"}</b></div><div><span>Status API provider</span><b>Belum diperiksa dari halaman ini</b></div></div>
+   <div className="info-box">Model akan tampil di Telegram jika tersimpan, aktif, memiliki harga valid, dan termasuk model yang didukung bot. Status aktif tidak menjamin provider sedang tersedia.</div>
+  </div>
+  <div className="panel"><div className="panel-heading"><div><h3>Daftar model generator</h3><p>Daftar ini membaca seluruh baris generation_pricing.</p></div><div className="heading-actions"><button className="secondary-button" onClick={onViewJobs}>Riwayat video</button><button className="primary-button" onClick={onManagePricing}>＋ Kelola model & harga</button></div></div>
+   {loading?<div className="empty-state">Memuat katalog model...</div>:models.length===0?<div className="empty-state"><b>Belum ada model terdaftar.</b><br/>Tambahkan model melalui Kelola model & harga. Setelah disimpan dan diaktifkan, model yang didukung bot dapat ditampilkan kepada pelanggan.</div>:<div className="generator-model-grid">{models.map(model=><article className="generator-model-card" key={model.id}>
+    <div className="generator-model-top"><div><span className="eyebrow">{String(model.provider||"PROVIDER").toUpperCase()}</span><h3>{model.label||model.model}</h3><small>{model.model}</small></div><span className={"status-badge "+(model.enabled?"active":"muted-status")}>{model.enabled?"Aktif":"Nonaktif"}</span></div>
+    <div className="generator-model-price">{money(model.credits_per_generation)} <small>/ generasi</small></div>
+    <div className="generator-model-meta"><span>Kategori <b>{model.config?.category||"Belum ditentukan"}</b></span><span>Input <b>{Array.isArray(model.config?.inputs)?model.config.inputs.length:0} field</b></span><span>Output <b>{model.config?.output?Object.keys(model.config.output).length+" spesifikasi":"Belum diatur"}</b></span></div>
+    <div className="generator-model-foot"><span>{model.enabled?"Aktif di katalog admin":"Tidak ditampilkan ke pelanggan"}</span><button className="mini-button" onClick={onManagePricing}>Kelola</button></div>
+   </article>)}</div>}
+  </div>
+  <div className="panel"><div className="panel-heading"><div><h3>Aktivitas generator</h3><p>Ringkasan pekerjaan yang tercatat di database.</p></div><button className="secondary-button" onClick={onViewJobs}>Buka riwayat</button></div><div className="summary-list"><div><span>Total pekerjaan video</span><b>{number(jobs.length)}</b></div><div><span>Gagal / dibatalkan</span><b>{number(failed.length)}</b></div></div></div>
+ </div>;
+}
