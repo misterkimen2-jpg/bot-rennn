@@ -78,6 +78,14 @@ try {
     console.log("[kosting-schema] active admin profile already exists");
   }
 
+  // Apply idempotent forward-only compatibility fixes on every startup.
+  // This file uses CREATE OR REPLACE FUNCTION and is safe to re-run.
+  const ownerAdminSql = await readFile(join(process.cwd(), "db/migrations/002_owner_admin_generation.sql"), "utf8");
+  await client.query("BEGIN");
+  await client.query(ownerAdminSql);
+  await client.query("COMMIT");
+  console.log("[kosting-schema] owner admin generation policy verified");
+
   const verify = await client.query(
     "SELECT count(*)::int AS table_count FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
     [requiredTables]
