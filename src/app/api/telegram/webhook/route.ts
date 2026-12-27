@@ -406,8 +406,12 @@ async function getAccount(from: any) {
   if (nameSyncError) console.error("telegram profile sync failed", nameSyncError);
   const { data: profile } = await getDb().from("profiles").select("display_name,status,role").eq("id", link.user_id).maybeSingle();
   if (!profile || profile.status !== "active" || !["user", "admin"].includes(profile.role)) return { blocked: true };
+  // The Telegram owner is an admin through the explicit whitelist. Keep that
+  // privilege effective even if the linked profile was originally created as a normal user.
+  const telegramAdmin = await isTelegramAdmin(tid);
+  const effectiveRole = telegramAdmin ? "admin" : profile.role;
   const { data: wallet } = await getDb().from("wallets").select("balance").eq("user_id", link.user_id).maybeSingle();
-  return { userId: link.user_id, username: link.telegram_username, profile, role: profile.role, balance: Number(wallet?.balance ?? 0) };
+  return { userId: link.user_id, username: link.telegram_username, profile, role: effectiveRole, balance: Number(wallet?.balance ?? 0) };
 }
 async function activateUser(from: any) {
   const tid = Number(from.id);
