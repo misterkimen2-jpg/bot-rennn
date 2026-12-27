@@ -414,27 +414,27 @@ ALTER TABLE public.wallets ADD CONSTRAINT wallets_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE public.wallets ADD CONSTRAINT wallets_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
-CREATE INDEX IF NOT EXISTS affiliate_commissions_affiliate_idx ON public.affiliate_commissions USING btree (affiliate_user_id, created_at DESC)
+CREATE INDEX IF NOT EXISTS affiliate_commissions_affiliate_idx ON public.affiliate_commissions USING btree (affiliate_user_id, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS affiliate_referrals_referrer_idx ON public.affiliate_referrals USING btree (referrer_user_id, created_at DESC)
+CREATE INDEX IF NOT EXISTS affiliate_referrals_referrer_idx ON public.affiliate_referrals USING btree (referrer_user_id, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS affiliate_withdrawals_affiliate_idx ON public.affiliate_withdrawals USING btree (affiliate_user_id, created_at DESC)
+CREATE INDEX IF NOT EXISTS affiliate_withdrawals_affiliate_idx ON public.affiliate_withdrawals USING btree (affiliate_user_id, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS generation_download_tokens_expiry_idx ON public.generation_download_tokens USING btree (expires_at)
+CREATE INDEX IF NOT EXISTS generation_download_tokens_expiry_idx ON public.generation_download_tokens USING btree (expires_at);
 
-CREATE INDEX IF NOT EXISTS generation_download_tokens_job_id_idx ON public.generation_download_tokens USING btree (job_id)
+CREATE INDEX IF NOT EXISTS generation_download_tokens_job_id_idx ON public.generation_download_tokens USING btree (job_id);
 
 CREATE INDEX IF NOT EXISTS generation_jobs_delivery_retry_idx ON public.generation_jobs USING btree (delivery_status, delivery_next_attempt_at) WHERE (delivery_status = ANY (ARRAY['pending'::text, 'retrying'::text]))
 
 CREATE UNIQUE INDEX generation_jobs_idempotency_key_uidx ON public.generation_jobs USING btree (idempotency_key) WHERE (idempotency_key IS NOT NULL)
 
-CREATE INDEX IF NOT EXISTS generation_jobs_output_expiry_idx ON public.generation_jobs USING btree (output_expires_at) WHERE (output_storage_path IS NOT NULL)
+CREATE INDEX IF NOT EXISTS generation_jobs_output_expiry_idx ON public.generation_jobs USING btree (output_expires_at) WHERE (output_storage_path IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS generation_jobs_queue_idx ON public.generation_jobs USING btree (status, created_at) WHERE (status = ANY (ARRAY['queued'::text, 'processing'::text]))
 
 CREATE UNIQUE INDEX generation_jobs_sml_idempotency_uidx ON public.generation_jobs USING btree (provider, idempotency_key) WHERE ((provider = 'sml'::text) AND (idempotency_key IS NOT NULL))
 
-CREATE INDEX IF NOT EXISTS generation_jobs_user_created_idx ON public.generation_jobs USING btree (user_id, created_at DESC)
+CREATE INDEX IF NOT EXISTS generation_jobs_user_created_idx ON public.generation_jobs USING btree (user_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS telegram_generator_sessions_expires_at_idx ON public.telegram_generator_sessions USING btree (expires_at)
 
