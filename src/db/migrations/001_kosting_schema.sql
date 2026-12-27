@@ -252,7 +252,6 @@ CREATE TABLE IF NOT EXISTS public.wallets (
   updated_at timestamp with time zone NOT NULL DEFAULT now()
 );
 
-ALTER TABLE public.admin_broadcasts ADD CONSTRAINT admin_broadcasts_created_by_fkey FOREIGN KEY (created_by) REFERENCES profiles(id);
 
 ALTER TABLE public.admin_broadcasts ADD CONSTRAINT admin_broadcasts_pkey PRIMARY KEY (id);
 
@@ -272,27 +271,22 @@ ALTER TABLE public.affiliate_accounts ADD CONSTRAINT affiliate_accounts_total_ea
 
 ALTER TABLE public.affiliate_accounts ADD CONSTRAINT affiliate_accounts_total_paid_check CHECK ((total_paid >= 0));
 
-ALTER TABLE public.affiliate_accounts ADD CONSTRAINT affiliate_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
-ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_affiliate_user_id_fkey FOREIGN KEY (affiliate_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
 
 ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_commission_amount_check CHECK ((commission_amount > 0));
 
 ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_commission_percent_check CHECK (((commission_percent > (0)::numeric) AND (commission_percent <= (100)::numeric)));
 
-ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_credit_transaction_id_fkey FOREIGN KEY (credit_transaction_id) REFERENCES credit_transactions(id) ON DELETE RESTRICT;
 
 ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_credit_transaction_id_key UNIQUE (credit_transaction_id);
 
 ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_pkey PRIMARY KEY (id);
 
-ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_referred_user_id_fkey FOREIGN KEY (referred_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
 
 ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_status_check CHECK ((status = ANY (ARRAY['available'::text, 'reversed'::text])));
 
 ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_topup_credits_check CHECK ((topup_credits > 0));
 
-ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_topup_request_id_fkey FOREIGN KEY (topup_request_id) REFERENCES topup_requests(id) ON DELETE SET NULL;
 
 ALTER TABLE public.affiliate_pending_referrals ADD CONSTRAINT affiliate_pending_referrals_pkey PRIMARY KEY (telegram_user_id);
 
@@ -300,11 +294,9 @@ ALTER TABLE public.affiliate_referrals ADD CONSTRAINT affiliate_referrals_no_sel
 
 ALTER TABLE public.affiliate_referrals ADD CONSTRAINT affiliate_referrals_pkey PRIMARY KEY (id);
 
-ALTER TABLE public.affiliate_referrals ADD CONSTRAINT affiliate_referrals_referred_user_id_fkey FOREIGN KEY (referred_user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 ALTER TABLE public.affiliate_referrals ADD CONSTRAINT affiliate_referrals_referred_user_id_key UNIQUE (referred_user_id);
 
-ALTER TABLE public.affiliate_referrals ADD CONSTRAINT affiliate_referrals_referrer_user_id_fkey FOREIGN KEY (referrer_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
 
 ALTER TABLE public.affiliate_settings ADD CONSTRAINT affiliate_settings_commission_percent_check CHECK (((commission_percent >= (0)::numeric) AND (commission_percent <= (100)::numeric)));
 
@@ -312,15 +304,12 @@ ALTER TABLE public.affiliate_settings ADD CONSTRAINT affiliate_settings_key_chec
 
 ALTER TABLE public.affiliate_settings ADD CONSTRAINT affiliate_settings_pkey PRIMARY KEY (key);
 
-ALTER TABLE public.affiliate_settings ADD CONSTRAINT affiliate_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES profiles(id) ON DELETE SET NULL;
 
-ALTER TABLE public.affiliate_withdrawals ADD CONSTRAINT affiliate_withdrawals_affiliate_user_id_fkey FOREIGN KEY (affiliate_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
 
 ALTER TABLE public.affiliate_withdrawals ADD CONSTRAINT affiliate_withdrawals_amount_check CHECK ((amount > 0));
 
 ALTER TABLE public.affiliate_withdrawals ADD CONSTRAINT affiliate_withdrawals_pkey PRIMARY KEY (id);
 
-ALTER TABLE public.affiliate_withdrawals ADD CONSTRAINT affiliate_withdrawals_processed_by_fkey FOREIGN KEY (processed_by) REFERENCES profiles(id) ON DELETE SET NULL;
 
 ALTER TABLE public.affiliate_withdrawals ADD CONSTRAINT affiliate_withdrawals_status_check CHECK ((status = ANY (ARRAY['paid'::text, 'cancelled'::text])));
 
@@ -328,17 +317,14 @@ ALTER TABLE public.credit_transactions ADD CONSTRAINT credit_transactions_pkey P
 
 ALTER TABLE public.credit_transactions ADD CONSTRAINT credit_transactions_transaction_type_check CHECK ((transaction_type = ANY (ARRAY['topup'::text, 'generation'::text, 'admin_adjustment'::text, 'refund'::text])));
 
-ALTER TABLE public.credit_transactions ADD CONSTRAINT credit_transactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 ALTER TABLE public.generation_download_tokens ADD CONSTRAINT generation_download_tokens_download_count_check CHECK ((download_count >= 0));
 
-ALTER TABLE public.generation_download_tokens ADD CONSTRAINT generation_download_tokens_job_id_fkey FOREIGN KEY (job_id) REFERENCES generation_jobs(id) ON DELETE CASCADE;
 
 ALTER TABLE public.generation_download_tokens ADD CONSTRAINT generation_download_tokens_pkey PRIMARY KEY (id);
 
 ALTER TABLE public.generation_download_tokens ADD CONSTRAINT generation_download_tokens_token_hash_key UNIQUE (token_hash);
 
-ALTER TABLE public.generation_download_tokens ADD CONSTRAINT generation_download_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 ALTER TABLE public.generation_jobs ADD CONSTRAINT generation_jobs_credits_charged_check CHECK ((credits_charged >= 0));
 
@@ -348,7 +334,6 @@ ALTER TABLE public.generation_jobs ADD CONSTRAINT generation_jobs_platform_check
 
 ALTER TABLE public.generation_jobs ADD CONSTRAINT generation_jobs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'processing'::text, 'completed'::text, 'failed'::text, 'cancelled'::text])));
 
-ALTER TABLE public.generation_jobs ADD CONSTRAINT generation_jobs_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 ALTER TABLE public.generation_pricing ADD CONSTRAINT generation_pricing_credits_per_generation_check CHECK ((credits_per_generation >= 0));
 
@@ -358,9 +343,7 @@ ALTER TABLE public.generation_pricing ADD CONSTRAINT generation_pricing_provider
 
 ALTER TABLE public.platform_settings ADD CONSTRAINT platform_settings_pkey PRIMARY KEY (key);
 
-ALTER TABLE public.platform_settings ADD CONSTRAINT platform_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES profiles(id);
 
-ALTER TABLE public.profiles ADD CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 ALTER TABLE public.profiles ADD CONSTRAINT profiles_pkey PRIMARY KEY (id);
 
@@ -370,13 +353,11 @@ ALTER TABLE public.profiles ADD CONSTRAINT profiles_status_check CHECK ((status 
 
 ALTER TABLE public.sml_generator_sessions ADD CONSTRAINT sml_generator_sessions_pkey PRIMARY KEY (telegram_user_id);
 
-ALTER TABLE public.sml_generator_sessions ADD CONSTRAINT sml_generator_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 ALTER TABLE public.telegram_accounts ADD CONSTRAINT telegram_accounts_pkey PRIMARY KEY (id);
 
 ALTER TABLE public.telegram_accounts ADD CONSTRAINT telegram_accounts_telegram_user_id_key UNIQUE (telegram_user_id);
 
-ALTER TABLE public.telegram_accounts ADD CONSTRAINT telegram_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 ALTER TABLE public.telegram_accounts ADD CONSTRAINT telegram_accounts_user_id_key UNIQUE (user_id);
 
@@ -384,17 +365,14 @@ ALTER TABLE public.telegram_bot_messages ADD CONSTRAINT telegram_bot_messages_pk
 
 ALTER TABLE public.telegram_generator_sessions ADD CONSTRAINT telegram_generator_sessions_pkey PRIMARY KEY (telegram_user_id);
 
-ALTER TABLE public.telegram_generator_sessions ADD CONSTRAINT telegram_generator_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 ALTER TABLE public.telegram_group_memberships ADD CONSTRAINT telegram_group_memberships_pkey PRIMARY KEY (telegram_user_id);
 
-ALTER TABLE public.topup_payment_events ADD CONSTRAINT topup_payment_events_actor_user_id_fkey FOREIGN KEY (actor_user_id) REFERENCES profiles(id);
 
 ALTER TABLE public.topup_payment_events ADD CONSTRAINT topup_payment_events_event_type_check CHECK ((event_type = ANY (ARRAY['submitted'::text, 'approved'::text, 'rejected'::text])));
 
 ALTER TABLE public.topup_payment_events ADD CONSTRAINT topup_payment_events_pkey PRIMARY KEY (id);
 
-ALTER TABLE public.topup_payment_events ADD CONSTRAINT topup_payment_events_topup_request_id_fkey FOREIGN KEY (topup_request_id) REFERENCES topup_requests(id) ON DELETE CASCADE;
 
 ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_amount_idr_check CHECK ((amount_idr > 0));
 
@@ -402,16 +380,39 @@ ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_credits_requeste
 
 ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_pkey PRIMARY KEY (id);
 
-ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES profiles(id);
 
 ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])));
 
-ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 ALTER TABLE public.wallets ADD CONSTRAINT wallets_balance_check CHECK ((balance >= 0));
 
 ALTER TABLE public.wallets ADD CONSTRAINT wallets_pkey PRIMARY KEY (user_id);
 
+
+ALTER TABLE public.admin_broadcasts ADD CONSTRAINT admin_broadcasts_created_by_fkey FOREIGN KEY (created_by) REFERENCES profiles(id);
+ALTER TABLE public.affiliate_accounts ADD CONSTRAINT affiliate_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_affiliate_user_id_fkey FOREIGN KEY (affiliate_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
+ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_credit_transaction_id_fkey FOREIGN KEY (credit_transaction_id) REFERENCES credit_transactions(id) ON DELETE RESTRICT;
+ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_referred_user_id_fkey FOREIGN KEY (referred_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
+ALTER TABLE public.affiliate_commissions ADD CONSTRAINT affiliate_commissions_topup_request_id_fkey FOREIGN KEY (topup_request_id) REFERENCES topup_requests(id) ON DELETE SET NULL;
+ALTER TABLE public.affiliate_referrals ADD CONSTRAINT affiliate_referrals_referred_user_id_fkey FOREIGN KEY (referred_user_id) REFERENCES profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.affiliate_referrals ADD CONSTRAINT affiliate_referrals_referrer_user_id_fkey FOREIGN KEY (referrer_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
+ALTER TABLE public.affiliate_settings ADD CONSTRAINT affiliate_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES profiles(id) ON DELETE SET NULL;
+ALTER TABLE public.affiliate_withdrawals ADD CONSTRAINT affiliate_withdrawals_affiliate_user_id_fkey FOREIGN KEY (affiliate_user_id) REFERENCES profiles(id) ON DELETE RESTRICT;
+ALTER TABLE public.affiliate_withdrawals ADD CONSTRAINT affiliate_withdrawals_processed_by_fkey FOREIGN KEY (processed_by) REFERENCES profiles(id) ON DELETE SET NULL;
+ALTER TABLE public.credit_transactions ADD CONSTRAINT credit_transactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.generation_download_tokens ADD CONSTRAINT generation_download_tokens_job_id_fkey FOREIGN KEY (job_id) REFERENCES generation_jobs(id) ON DELETE CASCADE;
+ALTER TABLE public.generation_download_tokens ADD CONSTRAINT generation_download_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.generation_jobs ADD CONSTRAINT generation_jobs_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.platform_settings ADD CONSTRAINT platform_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES profiles(id);
+ALTER TABLE public.profiles ADD CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE public.sml_generator_sessions ADD CONSTRAINT sml_generator_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.telegram_accounts ADD CONSTRAINT telegram_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.telegram_generator_sessions ADD CONSTRAINT telegram_generator_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE public.topup_payment_events ADD CONSTRAINT topup_payment_events_actor_user_id_fkey FOREIGN KEY (actor_user_id) REFERENCES profiles(id);
+ALTER TABLE public.topup_payment_events ADD CONSTRAINT topup_payment_events_topup_request_id_fkey FOREIGN KEY (topup_request_id) REFERENCES topup_requests(id) ON DELETE CASCADE;
+ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES profiles(id);
+ALTER TABLE public.topup_requests ADD CONSTRAINT topup_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 ALTER TABLE public.wallets ADD CONSTRAINT wallets_user_id_fkey FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE;
 
 CREATE INDEX IF NOT EXISTS affiliate_commissions_affiliate_idx ON public.affiliate_commissions USING btree (affiliate_user_id, created_at DESC);
