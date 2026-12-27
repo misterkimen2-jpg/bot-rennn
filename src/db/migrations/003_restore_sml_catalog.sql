@@ -1,4 +1,43 @@
--- BOT RENNN: restore the complete SML video catalog in Kosting PostgreSQL.
+-- BOT RENNN: restore both approved video catalogs in Kosting PostgreSQL.
+-- Restore the previously approved PosBot customer prices as well.
+-- The one model absent from the last verified provider catalog remains disabled.
+INSERT INTO public.generation_pricing AS current_row
+  (provider, model, label, credits_per_generation, enabled, config)
+VALUES
+  ('posbot','wan3_ref_720p_30s','WAN 3.0 720p · 30 detik',10000,true,
+   '{"category":"WAN 3.0","inputs":[{"name":"prompt","required":true},{"name":"image_urls","min":0,"max":9},{"name":"video_urls","min":0,"max":5}],"output":{"resolution":"720p","duration_seconds":30}}'::jsonb),
+  ('posbot','kling4_ref_720p_15s','Kling 4.0 720p · 15 detik',7000,true,
+   '{"category":"Kling 4.0","inputs":[{"name":"prompt","required":true},{"name":"image_urls","min":1,"max":10},{"name":"video_urls","min":0,"max":5}],"output":{"resolution":"720p","duration_seconds":15}}'::jsonb),
+  ('posbot','happywan_ref_720p_30s','HappyWan 720p · 30 detik',13000,true,
+   '{"category":"HappyWan","inputs":[{"name":"prompt","required":true},{"name":"image_urls","min":1,"max":50}],"output":{"resolution":"720p","duration_seconds":30}}'::jsonb),
+  ('posbot','happywan_ref_480p_30s','HappyWan 480p · 30 detik',10000,true,
+   '{"category":"HappyWan","inputs":[{"name":"prompt","required":true},{"name":"image_urls","min":1,"max":50}],"output":{"resolution":"480p","duration_seconds":30}}'::jsonb),
+  ('posbot','happywan_ref_720p_45s','HappyWan 720p · 45 detik',15000,true,
+   '{"category":"HappyWan","inputs":[{"name":"prompt","required":true},{"name":"image_urls","min":1,"max":50}],"output":{"resolution":"720p","duration_seconds":45}}'::jsonb),
+  ('posbot','happywan_ref_480p_45s','HappyWan 480p · 45 detik',13000,true,
+   '{"category":"HappyWan","inputs":[{"name":"prompt","required":true},{"name":"image_urls","min":1,"max":50}],"output":{"resolution":"480p","duration_seconds":45}}'::jsonb),
+  ('posbot','happywan_480p_25s','HappyWan 480p · 25 detik',5000,false,
+   '{"category":"HappyWan","inputs":[{"name":"prompt","required":true},{"name":"image_url","required":true}],"output":{"resolution":"480p","duration_seconds":25},"catalog_note":"Belum tersedia pada katalog layanan saat verifikasi terakhir; nonaktif sampai terverifikasi."}'::jsonb),
+  ('posbot','sd26_720p_30s','Seedance 2.6 720p · 30 detik',15000,true,
+   '{"category":"Seedance 2.6","inputs":[{"name":"mode","required":true},{"name":"prompt","required":true},{"name":"image_urls","min":0,"max":10}],"output":{"resolution":"720p","duration_seconds":30}}'::jsonb),
+  ('posbot','kling_30_std','Kling Standard · hingga 30 detik',3000,true,
+   '{"category":"Kling Standard","inputs":[{"name":"image_url","required":true},{"name":"video_url","required":true}],"output":{"duration_seconds":30}}'::jsonb),
+  ('posbot','upscale_video','Video Upscaler · hingga 4K',3000,true,
+   '{"category":"Video Upscaler","inputs":[{"name":"video_url","required":true}],"output":{"max_resolution":"4K"}}'::jsonb)
+ON CONFLICT (provider, model) DO UPDATE SET
+  label = CASE WHEN current_row.label IS NULL OR btrim(current_row.label) = '' THEN EXCLUDED.label ELSE current_row.label END,
+  credits_per_generation = CASE
+    WHEN current_row.credits_per_generation <= 0
+    THEN EXCLUDED.credits_per_generation
+    ELSE current_row.credits_per_generation
+  END,
+  config = CASE
+    WHEN COALESCE(current_row.config->>'category','') = ''
+    THEN EXCLUDED.config
+    ELSE current_row.config
+  END,
+  updated_at = now();
+
 -- Prices are the previously approved customer prices; provider costs are internal only.
 -- Previously approved variants are restored active. Existing admin prices and enabled flags are preserved.
 INSERT INTO public.generation_pricing AS current_row
