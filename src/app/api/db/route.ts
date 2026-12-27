@@ -16,9 +16,7 @@ const RPCS = new Set([
   "admin_save_platform_setting","admin_update_affiliate_settings","admin_set_affiliate_status",
   "admin_record_affiliate_payout","admin_set_user_status","admin_review_topup"
 ]);
-const db = createClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "");
-
-async function authorize(request: NextRequest) {
+async function authorize(request: NextRequest, db: any) {
   const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return { ok:false as const, status:401, message:"Sesi login tidak ditemukan." };
   const auth = await db.auth.getUser(token);
@@ -31,8 +29,10 @@ async function authorize(request: NextRequest) {
 }
 export async function POST(request:NextRequest) {
   try {
-    const auth = await authorize(request);
+    const db = createClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "");
+    const auth = await authorize(request, db);
     if (!auth.ok) return NextResponse.json({data:null,error:{message:auth.message}},{status:auth.status});
+    db.setUserId(auth.userId);
     const body = await request.json();
     if (body?.kind === "rpc") {
       const name=String(body.name||"");
