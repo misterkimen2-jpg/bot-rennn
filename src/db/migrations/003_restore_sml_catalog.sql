@@ -1,7 +1,7 @@
 -- BOT RENNN: restore the complete SML video catalog in Kosting PostgreSQL.
 -- Prices are the previously approved customer prices; provider costs are internal only.
 -- Rows start disabled. Existing admin prices and enabled flags are preserved.
-INSERT INTO public.generation_pricing
+INSERT INTO public.generation_pricing AS current_row
   (provider, model, label, credits_per_generation, enabled, config)
 VALUES
   ('sml','wan-3.0-720p','WAN 3.0 Premium 720p',12000,false,
@@ -29,12 +29,12 @@ VALUES
 ON CONFLICT (provider, model) DO UPDATE SET
   label = EXCLUDED.label,
   credits_per_generation = CASE
-    WHEN public.generation_pricing.credits_per_generation <= 0
+    WHEN current_row.credits_per_generation <= 0
     THEN EXCLUDED.credits_per_generation
     ELSE public.generation_pricing.credits_per_generation
   END,
   config = CASE
-    WHEN COALESCE(public.generation_pricing.config->>'integration','') <> 'sml'
+    WHEN COALESCE(current_row.config->>'integration','') <> 'sml'
       OR COALESCE(public.generation_pricing.config->>'family','') = ''
     THEN EXCLUDED.config
     ELSE public.generation_pricing.config
