@@ -206,18 +206,28 @@ class QueryBuilder implements PromiseLike<DbResult> {
   ): Promise<TResult1 | TResult2> { return this.execute().then(onfulfilled, onrejected); }
 }
 export function createClient(_url?: string, _key?: string, _options?: any) {
+  const serviceMode = Boolean(_key && _key === process.env.SUPABASE_SERVICE_ROLE_KEY);
+  let currentUserId: string | null = null;
   return {
+    setUserId(userId: string) { currentUserId = userId; },
     from(table: string) { return new QueryBuilder(table); },
     async rpc(name: string, args: Record<string, unknown> = {}) {
+      const client = await pool().connect();
       try {
-        if (!/^[a-zA-Z_][a-zA-Z0-9_$]*$/.test(name)) throw new Error("Nama fungsi tidak valid.");
+        if (!/^[a-zA-Z_][a-zA-Z0-9_$]*$/.test(name)) throw new Error('Nama fungsi tidak valid.');
         const keys = Object.keys(args);
         const values = keys.map(k => args[k]);
-        const marks = keys.map((_,i) => "$" + (i+1));
-        const sql = "SELECT public." + ident(name) + "(" + keys.map((k,i) => ident(k) + " => " + marks[i]).join(",") + ") AS result";
-        const result = await pool().query(sql, values);
+        const marks = keys.map((_,i) => '$' + (i+1));
+        const sql = 'SELECT public.' + ident(name) + '(' + keys.map((k,i) => ident(k) + ' => ' + marks[i]).join(',') + ') AS result';
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('request.jwt.claim.sub',$1,true), set_config('request.jwt.claim.role',$2,true)", [currentUserId || '', serviceMode ? 'service_role' : 'authenticated']);
+        const result = await client.query(sql, values);
+        await client.query('COMMIT');
         return { data: result.rows[0]?.result ?? null, error: null };
-      } catch (error: any) { return { data: null, error: { message: error?.message || "RPC failed", code: error?.code } }; }
+      } catch (error: any) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        return { data: null, error: { message: error?.message || 'RPC failed', code: error?.code } };
+      } finally { client.release(); }
     },
     auth: {
       admin: {
