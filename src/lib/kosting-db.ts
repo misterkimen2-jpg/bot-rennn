@@ -246,7 +246,7 @@ export function createClient(_url?: string, _key?: string, _options?: any) {
         try {
           const base = _url || process.env.SUPABASE_URL || "";
           const response = await fetch(base.replace(/\/$/, "") + "/auth/v1/user", {
-            headers: { apikey: _key || process.env.SUPABASE_ANON_KEY || "", Authorization: "Bearer " + (token || "") }
+            headers: { apikey: _key || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "", Authorization: "Bearer " + (token || "") }
           });
           const data = await response.json().catch(() => ({}));
           return response.ok ? { data: { user: data }, error: null } : { data: { user: null }, error: { message: data.message || "Invalid session" } };
