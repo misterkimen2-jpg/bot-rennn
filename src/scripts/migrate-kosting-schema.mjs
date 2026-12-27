@@ -86,6 +86,13 @@ try {
   await client.query("COMMIT");
   console.log("[kosting-schema] owner admin generation policy verified");
 
+  // Restore BOT RENNN's complete SML catalog without overwriting admin prices or activation flags.
+  const smlCatalogSql = await readFile(join(process.cwd(), "db/migrations/003_restore_sml_catalog.sql"), "utf8");
+  await client.query("BEGIN");
+  await client.query(smlCatalogSql);
+  await client.query("COMMIT");
+  console.log("[kosting-schema] BOT RENNN video catalog verified (PosBot + SML)");
+
   const verify = await client.query(
     "SELECT count(*)::int AS table_count FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
     [requiredTables]
