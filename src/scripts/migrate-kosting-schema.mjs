@@ -1,0 +1,96 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error("[kosting-schema] DATABASE_URL Kosting belum tersedia.");
+
+const pool = new Pool({
+  connectionString: databaseUrl,
+  max: 1,
+  connectionTimeoutMillis: 15000,
+  idleTimeoutMillis: 10000,
+});
+
+const requiredTables = [
+  "admin_broadcasts", "admin_telegram_whitelist", "affiliate_accounts",
+  "affiliate_commissions", "affiliate_pending_referrals", "affiliate_referrals",
+  "affiliate_settings", "affiliate_withdrawals", "credit_transactions",
+  "generation_download_tokens", "generation_jobs", "generation_pricing",
+  "platform_settings", "profiles", "sml_generator_sessions", "telegram_accounts",
+  "telegram_bot_messages", "telegram_generator_sessions", "telegram_group_memberships",
+  "topup_payment_events", "topup_requests", "wallets"
+];
+
+const client = await pool.connect();
+try {
+  await client.query("SELECT 1");
+  const state = await client.query(
+    "SELECT to_regclass('public.profiles') AS profiles, to_regclass('auth.users') AS auth_users"
+  );
+
+  if (state.rows[0].profiles) {
+    const found = await client.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
+      [requiredTables]
+    );
+    const names = new Set(found.rows.map((row) => row.tablename));
+    const missing = requiredTables.filter((name) => !names.has(name));
+    if (missing.length || !state.rows[0].auth_users) {
+      throw new Error("[kosting-schema] Skema terlihat sudah terpasang tetapi tidak lengkap. Tidak menjalankan ulang otomatis agar data/constraint tidak rusak. Tabel/objek kurang: " + [...missing, ...(!state.rows[0].auth_users ? ["auth.users"] : [])].join(", "));
+    }
+    console.log("[kosting-schema] schema already present; verified", requiredTables.length, "public tables");
+  } else {
+    const partial = await client.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
+      [requiredTables]
+    );
+    if (partial.rowCount) {
+      throw new Error("[kosting-schema] Database berisi sebagian tabel BOT RENNN tetapi public.profiles belum ada. Migrasi otomatis dihentikan demi keamanan data.");
+    }
+
+    const schemaSql = await readFile(join(process.cwd(), "db/migrations/001_kosting_schema.sql"), "utf8");
+    console.log("[kosting-schema] applying PostgreSQL schema in one transaction");
+    await client.query("BEGIN");
+    await client.query(schemaSql);
+    await client.query("COMMIT");
+    console.log("[kosting-schema] schema migration committed");
+  }
+
+  const adminCheck = await client.query(
+    "SELECT id FROM public.profiles WHERE role='admin' AND status='active' ORDER BY created_at ASC LIMIT 1"
+  );
+  if (!adminCheck.rowCount) {
+    const adminId = randomUUID();
+    await client.query("BEGIN");
+    await client.query(
+      "INSERT INTO auth.users(id,email,raw_user_meta_data,raw_app_meta_data,email_confirmed_at,created_at,updated_at) VALUES($1,$2,$3::jsonb,$4::jsonb,now(),now(),now())",
+      [adminId, "admin@bot-rennn.local", JSON.stringify({ full_name: "Admin BOT RENNN" }), JSON.stringify({ provider: "password", providers: ["password"] })]
+    );
+    await client.query(
+      "INSERT INTO public.profiles(id,display_name,role,status) VALUES($1,'Admin BOT RENNN','admin','active')",
+      [adminId]
+    );
+    await client.query("COMMIT");
+    console.log("[kosting-schema] initial admin profile created");
+  } else {
+    console.log("[kosting-schema] active admin profile already exists");
+  }
+
+  const verify = await client.query(
+    "SELECT count(*)::int AS table_count FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
+    [requiredTables]
+  );
+  if (verify.rows[0].table_count !== requiredTables.length) {
+    throw new Error("[kosting-schema] Post-migration verification failed.");
+  }
+  console.log("[kosting-schema] verification passed:", verify.rows[0].table_count, "tables");
+} catch (error) {
+  await client.query("ROLLBACK").catch(() => undefined);
+  console.error("[kosting-schema] migration failed:", error);
+  process.exitCode = 1;
+} finally {
+  client.release();
+  await pool.end();
+}
