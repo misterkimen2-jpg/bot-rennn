@@ -163,7 +163,7 @@ class QueryBuilder implements PromiseLike<DbResult> {
         const cols = [...new Set(rows.flatMap(row => Object.keys(row)))];
         const insertParams: unknown[] = [];
         const tuples = rows.map(row => "(" + cols.map(col => {
-          insertParams.push(row[col] === undefined ? null : row[col]);
+          insertParams.push(row[col] === undefined ? null : (Array.isArray(row[col]) ? JSON.stringify(row[col]) : row[col]));
           return "$" + insertParams.length;
         }).join(",") + ")");
         let conflict = "";
@@ -185,7 +185,7 @@ class QueryBuilder implements PromiseLike<DbResult> {
       if (this.operation === "update") {
         const entries = Object.entries(this.values || {});
         if (!entries.length) throw new Error("Data update kosong.");
-        const sets = entries.map(([key,value]) => { params.push(value); return ident(key) + "=$" + params.length; });
+        const sets = entries.map(([key,value]) => { params.push(Array.isArray(value) ? JSON.stringify(value) : value); return ident(key) + "=$" + params.length; });
         const returning = this.selected !== "*" || this.singleMode ? " RETURNING " + columns(this.selected) : "";
         const result = await pool().query("UPDATE " + table + " SET " + sets.join(",") + where + returning, params);
         let data: any = returning ? result.rows : null;
@@ -216,7 +216,7 @@ export function createClient(_url?: string, _key?: string, _options?: any) {
       try {
         if (!/^[a-zA-Z_][a-zA-Z0-9_$]*$/.test(name)) throw new Error('Nama fungsi tidak valid.');
         const keys = Object.keys(args);
-        const values = keys.map(k => args[k]);
+        const values = keys.map(k => Array.isArray(args[k]) ? JSON.stringify(args[k]) : args[k]);
         const marks = keys.map((_,i) => '$' + (i+1));
         const sql = 'SELECT public.' + ident(name) + '(' + keys.map((k,i) => ident(k) + ' => ' + marks[i]).join(',') + ') AS result';
         await client.query('BEGIN');
