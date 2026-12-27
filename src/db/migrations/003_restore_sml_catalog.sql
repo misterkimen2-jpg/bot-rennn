@@ -70,12 +70,12 @@ ON CONFLICT (provider, model) DO UPDATE SET
   credits_per_generation = CASE
     WHEN current_row.credits_per_generation <= 0
     THEN EXCLUDED.credits_per_generation
-    ELSE public.generation_pricing.credits_per_generation
+    ELSE current_row.credits_per_generation
   END,
   config = CASE
     WHEN COALESCE(current_row.config->>'integration','') <> 'sml'
-      OR COALESCE(public.generation_pricing.config->>'family','') = ''
+      OR COALESCE(current_row.config->>'family','') = ''
     THEN EXCLUDED.config
-    ELSE public.generation_pricing.config
+    ELSE current_row.config
   END,
   updated_at = now();
