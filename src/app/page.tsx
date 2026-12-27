@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@/lib/browser-db";
 
 type Row = Record<string, any>;
 type TabKey = "overview" | "users" | "topups" | "affiliate" | "generator" | "pricing" | "jobs" | "transactions" | "telegram" | "broadcast" | "settings";
@@ -22,7 +22,7 @@ const nav: { id: TabKey; label: string; icon: string }[] = [
 ];
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-const db: SupabaseClient | null = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
+const db: any = url && key ? createBrowserClient(url, key) : null;
 const tableByTab: Partial<Record<TabKey, string>> = {
   users: "profiles", topups: "topup_requests", pricing: "generation_pricing",
   jobs: "generation_jobs", transactions: "credit_transactions",
@@ -339,8 +339,8 @@ export default function Home() {
   const active = nav.find(item => item.id === tab)!;
   const table = tableByTab[tab];
 
-  if (!db) return <main className="login-shell"><section className="login-card"><div className="brand-mark">R</div><p className="eyebrow">BOT RENNN</p><h1>Konfigurasi belum lengkap</h1><p className="muted">NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY belum dipasang di Vercel.</p></section></main>;
-  if (!session || !profile) return <main className="login-shell"><section className="login-card"><div className="brand-mark">R</div><p className="eyebrow">BOT RENNN · ADMIN</p><h1>Masuk ke panel admin</h1><p className="muted">Gunakan email administrator yang sudah terdaftar.</p><form className="login-form" onSubmit={sendLogin}><label htmlFor="email">Email admin</label><input id="email" type="email" autoComplete="email" placeholder="nama@email.com" value={email} onChange={e => setEmail(e.target.value)} required /><button className="primary-button" disabled={sending}>{sending ? "Mengirim..." : "Kirim link login"}</button></form>{otpSent && <p className="success-note">Link login sudah dikirim. Periksa kotak masuk dan folder spam.</p>}{notice && <p className={noticeType === "error" ? "notice" : "success-note"}>{notice}</p>}<p className="login-foot">Akses dilindungi Supabase Auth, peran admin, dan Row Level Security.</p></section></main>;
+  if (!db) return <main className="login-shell"><section className="login-card"><div className="brand-mark">R</div><p className="eyebrow">BOT RENNN</p><h1>Konfigurasi belum lengkap</h1><p className="muted">NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY belum dipasang untuk autentikasi admin.</p></section></main>;
+  if (!session || !profile) return <main className="login-shell"><section className="login-card"><div className="brand-mark">R</div><p className="eyebrow">BOT RENNN · ADMIN</p><h1>Masuk ke panel admin</h1><p className="muted">Gunakan email administrator yang sudah terdaftar.</p><form className="login-form" onSubmit={sendLogin}><label htmlFor="email">Email admin</label><input id="email" type="email" autoComplete="email" placeholder="nama@email.com" value={email} onChange={e => setEmail(e.target.value)} required /><button className="primary-button" disabled={sending}>{sending ? "Mengirim..." : "Kirim link login"}</button></form>{otpSent && <p className="success-note">Link login sudah dikirim. Periksa kotak masuk dan folder spam.</p>}{notice && <p className={noticeType === "error" ? "notice" : "success-note"}>{notice}</p>}<p className="login-foot">Login email OTP tetap terverifikasi; data aplikasi disimpan di PostgreSQL Kosting.</p></section></main>;
 
   return <main className="app-shell">
     <aside className="sidebar"><div className="brand"><div className="brand-mark small">R</div><div><strong>BOT RENNN</strong><span>ADMIN CONSOLE</span></div></div><div className="nav-caption">MENU UTAMA</div><nav>{nav.map(item => <button key={item.id} className={tab === item.id ? "nav-item active" : "nav-item"} onClick={() => { setTab(item.id); setSearch(""); setNotice(""); setPage(1); }}><span className="nav-icon">{item.icon}</span>{item.label}</button>)}</nav><div className="sidebar-bottom"><span className="online-dot" /> Admin aktif <b>●</b></div></aside>
@@ -364,7 +364,7 @@ export default function Home() {
 }
 
 
-function AffiliatePanel({db,notify}:{db:SupabaseClient|null;notify:(message:string,type?:"success"|"error")=>void}) {
+function AffiliatePanel({db,notify}:{db:any;notify:(message:string,type?:"success"|"error")=>void}) {
   const [loading,setLoading]=useState(true);
   const [accounts,setAccounts]=useState<Row[]>([]);
   const [commissions,setCommissions]=useState<Row[]>([]);
