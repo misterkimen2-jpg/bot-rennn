@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/kosting-db";
 import { after } from "next/server";
 
 export const runtime = "nodejs";
