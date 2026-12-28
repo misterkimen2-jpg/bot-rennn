@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { createClient } from "@/lib/kosting-db";
+import { storeProviderVideo, isSylnObject, headSylnObject } from "@/lib/syln-storage";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -15,7 +16,7 @@ async function createDownloadLink(job: any) {
   const token = Array.from(bytes).map(x => x.toString(16).padStart(2, "0")).join("");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const tokenHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   const { error } = await db.from("generation_download_tokens").insert({
     token_hash: tokenHash, job_id: job.id, user_id: job.user_id, expires_at: expiresAt
   });
@@ -27,7 +28,7 @@ async function deliverWithPrivateLink(job: any, caption: string, attempt: number
   const link = await createDownloadLink(job);
   await telegram("sendMessage", {
     chat_id: Number(job.telegram_chat_id),
-    text: caption + "\n\n📥 Video tidak dapat dikirim langsung ke Telegram. Unduh melalui tautan BOT RENNN berikut:\n<a href=\"" + link.url + "\">📥 UNDUH VIDEO</a>\n\nTautan BOT RENNN berlaku maksimal 7 hari selama file masih tersedia dari layanan. Jangan bagikan tautan ini kepada orang lain.",
+    text: caption + "\n\n📥 Video tidak dapat dikirim langsung ke Telegram. Unduh melalui tautan BOT RENNN berikut:\n<a href=\"" + link.url + "\">📥 UNDUH VIDEO</a>\n\nTautan unduhan berlaku selama 24 jam. Jangan bagikan tautan ini kepada orang lain.",
     parse_mode: "HTML"
   });
   const { error } = await db.from("generation_jobs").update({
@@ -135,26 +136,29 @@ function scheduleDeliveryRetry(jobId: string) {
   })());
 }
 async function deliver(job: any, providerUrl: string) {
-  if (!job.telegram_chat_id) { await cleanupJobMedia(job); return; }
+  if (!job.telegram_chat_id) return;
   const inputMedia = job.input_media && typeof job.input_media === "object" ? job.input_media : {};
   const attempt = Number(inputMedia.__sml_delivery_attempts || 0) + 1;
   const caption = "✅ <b>VIDEO SELESAI</b>\\nModel: " + String(job.model_label || job.model).replace(/[&<>]/g, "") + "\\nFormat hasil: MP4.";
   try {
-    const providerHead = await fetch(providerUrl, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(15000) });
-    const providerSize = Number(providerHead.headers.get("content-length") || 0);
-    await providerHead.body?.cancel();
-
-    // All customer delivery goes through BOT RENNN. Telegram and customers never receive the provider CDN URL.
-    if (providerSize > 50 * 1024 * 1024 || providerSize <= 0) {
-      await deliverWithPrivateLink(job, caption, attempt, inputMedia);
+    const stored = isSylnObject(providerUrl)
+      ? { reference: providerUrl, size: (await headSylnObject(providerUrl.slice(5))).size }
+      : await storeProviderVideo(providerUrl, String(job.id));
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const { error: storageUpdateError } = await db.from("generation_jobs").update({
+      result_url: stored.reference, output_expires_at: expiresAt
+    }).eq("id", job.id);
+    if (storageUpdateError) throw storageUpdateError;
+    const storedJob = { ...job, result_url: stored.reference };
+    const link = await createDownloadLink(storedJob);
+    if (stored.size > 50 * 1024 * 1024 || stored.size <= 0) {
+      await deliverWithPrivateLink(storedJob, caption, attempt, inputMedia);
       return;
     }
-
-    const proxyLink = await createDownloadLink(job);
     try {
       const sent = await telegram("sendVideo", {
-        chat_id: Number(job.telegram_chat_id), video: proxyLink.url,
-        caption, parse_mode: "HTML"
+        chat_id: Number(job.telegram_chat_id), video: link.url,
+        caption, parse_mode: "HTML", supports_streaming: true
       });
       const mid = Number(sent?.message_id);
       if (Number.isSafeInteger(mid) && mid > 0) {
@@ -163,17 +167,16 @@ async function deliver(job: any, providerUrl: string) {
           { onConflict: "chat_id,message_id" }
         );
       }
-      await db.from("generation_jobs").update({
+      const { error } = await db.from("generation_jobs").update({
         telegram_sent_at: new Date().toISOString(), delivery_status: "sent",
-        output_expires_at: proxyLink.expiresAt,
+        output_expires_at: expiresAt,
         input_media: { ...inputMedia, __sml_result_storage_path: null, __sml_delivery_attempts: attempt }
       }).eq("id", job.id);
+      if (error) throw error;
       await cleanupJobMedia(job);
-      return;
     } catch (telegramError) {
-      console.warn("[SML_BOT_RENNN_PROXY_SEND_FAILED]", String(telegramError).slice(0, 180));
-      await deliverWithPrivateLink(job, caption, attempt, inputMedia);
-      return;
+      console.warn("[SML_BOT_RENNN_SEND_VIDEO_FALLBACK]", String(telegramError).slice(0, 180));
+      await deliverWithPrivateLink(storedJob, caption, attempt, inputMedia);
     }
   } catch (e) {
     console.error("[SML_DELIVERY]", String(e).slice(0, 300));
@@ -181,7 +184,6 @@ async function deliver(job: any, providerUrl: string) {
       delivery_status: "retrying",
       error_message: "Video selesai, pengiriman BOT RENNN perlu dicoba ulang."
     }).eq("id", job.id);
-    await cleanupJobMedia(job);
     if (attempt < 5) scheduleDeliveryRetry(String(job.id));
     else await notify(Number(job.telegram_chat_id),
       "⚠️ Video sudah selesai, tetapi pengiriman melalui BOT RENNN belum berhasil. Silakan hubungi admin BOT RENNN.");
