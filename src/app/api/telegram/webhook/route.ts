@@ -1086,7 +1086,7 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
   else if(family==="seedance_vip"||family==="seedance_26")inputDesc="Input: hingga 30 foto, 10 video referensi (total maks. 30 detik), 10 audio, lalu prompt.";
   else if(family==="seedance_flash"||family==="seedance_26_flash")inputDesc="Input: hingga 10 foto, 5 video referensi (total maks. 30 detik), 5 audio, lalu prompt.";
   else inputDesc="Input: hingga 50 foto, 10 video dan 10 audio referensi, lalu prompt. Durasi media referensi maks. 45 detik per file.";
-  const intro=buildGeneratorIntro(label,price,inputDesc+"\nDurasi output: "+durationText+" detik.\nRasio dan resolusi mengikuti pilihan model.","sml_start","sml_back");
+  const intro=buildGeneratorIntro(label,price,inputDesc+"\nDurasi output mengikuti opsi model dan dipilih pada langkah berikutnya.\nResolusi dan rasio dipilih setelah menekan Mulai.","sml_start","sml_back_models");
   text=intro.text;
   kb=intro.keyboard;
  }else if(s.step==="resolution"){
@@ -1139,9 +1139,11 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
 async function smlStart(chat:number,from:any,family:string,messageId?:number){
  if(!(await requireVideoCredit(chat,from,messageId)))return;
  const a=await getAccount(from);if(!a||a.blocked)return send(chat,"Akun belum aktif.",menuKeyboard);
- if(!(await smlRows()).some((r:any)=>r.config?.family===family))return send(chat,"Model belum aktif.",menuKeyboard);
- const s={user_id:a.userId,model_id:"sml:"+family,step:"resolution",state:{family,data:{images:[],videos:[],audios:[],media_order:[]},idempotency_key:crypto.randomUUID(),message_id:messageId||null}};
- return smlRender(chat,from,s);
+  const familyRows=(await smlRows()).filter((r:any)=>r.config?.family===family).sort((x:any,y:any)=>Number(x.credits_per_generation)-Number(y.credits_per_generation));
+  if(!familyRows.length)return send(chat,"Model belum aktif.",menuKeyboard);
+  const introRow=familyRows[0];
+  const s={user_id:a.userId,model_id:"sml:"+family,step:"intro",state:{family,variant_label:SML_FAMILY_META[family],price:Number(introRow.credits_per_generation),config:introRow.config||{},data:{images:[],videos:[],audios:[],media_order:[]},idempotency_key:crypto.randomUUID(),message_id:messageId||null}};
+  return smlRender(chat,from,s);
 }
 function smlCustomerError(value:any) {
  const raw=String(value||"").toLowerCase();
@@ -1171,11 +1173,11 @@ async function smlAction(chat:number,from:any,action:string,messageId?:number){
  const uid=Number(from.id);
  if(action.startsWith("sml_pick_"))return smlStart(chat,from,action.slice(9),messageId);
  const s=await smlGet(uid);if(!s)return send(chat,"Sesi generate sudah berakhir. Pilih model lagi.",menuKeyboard);const d=s.state.data;
- if(action==="sml_cancel"){await smlDel(uid);return renderMenu(chat,messageId,"Generate dibatalkan. Saldo tidak dipotong.",menuKeyboard);}
- if(action==="sml_back_models"){return showCombinedVideoCategories(chat,messageId);}if(action==="sml_start"){if(s.step!=="intro")return send(chat,"Sesi model tidak valid. Pilih model kembali.",menuKeyboard);return smlRender(chat,from,s,"duration");}if(action==="sml_back"){if(s.step==="intro")return smlRender(chat,from,s,"resolution");const prev=s.step==="summary"?"prompt":s.step==="prompt"?"media":s.step==="media"?"ratio":s.step==="ratio"?"duration":s.step==="duration"?"resolution":"prompt";return smlRender(chat,from,s,prev);}
+  if(action==="sml_cancel"){await smlDel(uid);return renderMenu(chat,messageId,"Generate dibatalkan. Saldo tidak dipotong.",menuKeyboard);}
+  if(action==="sml_back_models"){return showCombinedVideoCategories(chat,messageId);}if(action==="sml_start"){if(s.step!=="intro")return send(chat,"Sesi model tidak valid. Pilih model kembali.",menuKeyboard);return smlRender(chat,from,s,"resolution");}if(action==="sml_back"){if(s.step==="intro")return showCombinedVideoCategories(chat,messageId);const prev=s.step==="summary"?"prompt":s.step==="prompt"?"media":s.step==="media"?"ratio":s.step==="ratio"?"duration":s.step==="duration"?"resolution":"prompt";return smlRender(chat,from,s,prev);}
  if(action.startsWith("sml_res_")){
   const id=action.slice(8),row=(await smlRows()).find((r:any)=>r.model===id&&r.config?.family===s.state.family);if(!row)return send(chat,"Pilihan resolusi tidak aktif.",menuKeyboard);
-  s.state.variant_model=id;s.state.config=row.config;s.state.price=Number(row.credits_per_generation);s.state.variant_label=String(row.label||SML_FAMILY_META[s.state.family]+" "+String(row.config?.resolution||"")).trim();return smlRender(chat,from,s,"intro");
+  s.state.variant_model=id;s.state.config=row.config;s.state.price=Number(row.credits_per_generation);s.state.variant_label=String(row.label||SML_FAMILY_META[s.state.family]+" "+String(row.config?.resolution||"")).trim();return smlRender(chat,from,s,"duration");
  }
  if(action.startsWith("sml_dur_")){const n=Number(action.slice(8)),opts=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[],min=Number(s.state.config.duration_min??5),max=Number(s.state.config.duration_max??30);if(!Number.isInteger(n)||(opts.length?!opts.includes(n):n<min||n>max))return send(chat,"Durasi tidak didukung model ini.",smlNavKeyboard);d.duration=n;s.state.data=d;return smlRender(chat,from,s,"ratio");}
  if(action.startsWith("sml_ratio_")){const v=action.slice(10).replace(/_/g,":"),actual=v.toLowerCase()==="adaptive"?"Adaptive":v;const opts=(s.state.config.aspect_ratio_options||[]).map((x:any)=>String(x).toLowerCase());if(opts.length&&!opts.includes(actual.toLowerCase()))return send(chat,"Rasio tidak didukung.",smlNavKeyboard);d.aspect_ratio=actual;s.state.data=d;return smlRender(chat,from,s,"media");}
