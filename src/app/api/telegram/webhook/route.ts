@@ -1045,34 +1045,51 @@ async function showCombinedVideoCategories(chat:number,messageId?:number){
  }catch(e){console.error("[SML_MENU]",String(e));return showVideoCategories(chat,messageId);}
 }
 async function smlRender(chat:number,from:any,s:any,step?:string){
- if(step)s.step=step;const d=s.state.data;let text="",kb:any={inline_keyboard:[[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]]};
+ if(step)s.step=step;
+ const d=s.state.data;
+ let text="";
+ let kb:any={inline_keyboard:[[{text:"✖️ Batal",callback_data:"sml_cancel"},{text:"⬅️ Kembali",callback_data:"sml_back"}]]};
  if(s.step==="resolution"){
   const rows=(await smlRows()).filter((r:any)=>r.config?.family===s.state.family).sort((a:any,b:any)=>Number(a.credits_per_generation)-Number(b.credits_per_generation));
-  text="🎬 <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\nPilih resolusi:";
-  kb={inline_keyboard:rows.map((r:any)=>[{text:String(r.config.resolution).toUpperCase()+" · Rp"+Number(r.credits_per_generation).toLocaleString("id-ID"),callback_data:"sml_res_"+r.model}]).concat([[{text:"⬅️ KEMBALI KE DAFTAR MODEL",callback_data:"sml_back_models"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
+  text="🎬 <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\n\nPilih resolusi output yang ingin digunakan:";
+  kb={inline_keyboard:rows.map((r:any)=>[{text:String(r.config.resolution).toUpperCase()+" · Rp"+Number(r.credits_per_generation).toLocaleString("id-ID"),callback_data:"sml_res_"+r.model}]).concat([[{text:"⬅️ Kembali ke Daftar Model",callback_data:"sml_back_models"},{text:"✖️ Batal",callback_data:"sml_cancel"}]])};
  }else if(s.step==="duration"){
   const configured=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[];
   const opts=configured.length?configured:(Number.isFinite(Number(s.state.config.duration_min))&&Number.isFinite(Number(s.state.config.duration_max))?Array.from({length:Number(s.state.config.duration_max)-Number(s.state.config.duration_min)+1},(_,i)=>Number(s.state.config.duration_min)+i):[]);
-  text="⏱️ <b>PILIH DURASI</b>\nResolusi: "+wzEsc(s.state.config.resolution)+"\nPilih durasi yang tersedia:";
+  text="⏱️ <b>PILIH DURASI OUTPUT</b>\n\nResolusi: <b>"+wzEsc(s.state.config.resolution)+"</b>\nPilih durasi video yang tersedia:";
   const rows:any[]=[];for(let i=0;i<opts.length;i+=3)rows.push(opts.slice(i,i+3).map((n:number)=>({text:n+" detik",callback_data:"sml_dur_"+n})));
-  kb={inline_keyboard:rows.concat([[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
+  kb={inline_keyboard:rows.concat([[{text:"✖️ Batal",callback_data:"sml_cancel"},{text:"⬅️ Kembali",callback_data:"sml_back"}]])};
  }else if(s.step==="ratio"){
   const opts=s.state.config.aspect_ratio_options||["16:9","9:16","1:1","3:4","4:3","21:9"];
-  text="📐 <b>PILIH RASIO VIDEO</b>\nPilih rasio yang didukung:";
-  kb={inline_keyboard:opts.map((v:any)=>[{text:String(v),callback_data:"sml_ratio_"+String(v).replace(/[^a-zA-Z0-9]/g,"_")}]).concat([[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
+  text="📐 <b>PILIH RASIO VIDEO</b>\n\nPilih rasio output yang didukung model ini:";
+  kb={inline_keyboard:opts.map((v:any)=>[{text:String(v),callback_data:"sml_ratio_"+String(v).replace(/[^a-zA-Z0-9]/g,"_")}]).concat([[{text:"✖️ Batal",callback_data:"sml_cancel"},{text:"⬅️ Kembali",callback_data:"sml_back"}]])};
  }else if(s.step==="media"){
   const family=s.state.family;
   const limits=family==="wan3"?{images:10,videos:5,audios:5}:family==="seedance_vip"||family==="seedance_26"?{images:30,videos:10,audios:10}:family==="seedance_flash"||family==="seedance_26_flash"?{images:10,videos:5,audios:5}:{images:50,videos:10,audios:10};
   const mediaRules=family==="wan3"?"Video referensi total maksimal 15 detik.":family==="seedance_vip"||family==="seedance_flash"||family==="seedance_26"||family==="seedance_26_flash"?"Video referensi total maksimal 30 detik.":"Video dan audio referensi maksimal 45 detik per file.";
-  text="📥 <b>UPLOAD MEDIA REFERENSI</b>\n"+(d.last_media_notice?"✅ "+wzEsc(d.last_media_notice)+"\n\n":"")+"Foto: "+d.images.length+"/"+limits.images+" · Video: "+d.videos.length+"/"+limits.videos+" · Audio: "+d.audios.length+"/"+limits.audios+"\n\nBatas upload:\n• Foto: maksimal "+limits.images+"\n• Video: maksimal "+limits.videos+"\n• Audio: maksimal "+limits.audios+"\n• "+mediaRules+"\n• Ukuran internal BOT RENNN: maksimal 20 MB per file.\n\n"+(family==="wan3"?"WAN 3.0 wajib minimal 1 foto.":"Media referensi opsional. Kirim satu per satu.");
-  kb={inline_keyboard:[[{text:"✅ SELESAI / LANJUT",callback_data:"sml_media_done"},{text:"🗑️ HAPUS TERAKHIR",callback_data:"sml_remove"}],...(s.state.family!=="wan3"?[[{text:"⏭️ LEWATI MEDIA",callback_data:"sml_media_skip"}]]:[]),[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]]};
+  text="📥 <b>MEDIA REFERENSI</b>\n\n"+(d.last_media_notice?"✅ "+wzEsc(d.last_media_notice)+"\n\n":"")+"Model: <b>"+wzEsc(SML_FAMILY_META[family])+"</b>\n\n"+"Foto: <b>"+d.images.length+"/"+limits.images+"</b> · Video: <b>"+d.videos.length+"/"+limits.videos+"</b> · Audio: <b>"+d.audios.length+"/"+limits.audios+"</b>\n\n"+"📨 <b>CARA MENGIRIM</b>\nKirim foto, video, atau audio satu per satu sesuai kebutuhan model. Setelah selesai, tekan <b>Selesai / Lanjut</b>.\n\n"+"📏 <b>BATAS MEDIA MODEL INI</b>\n• Foto: maksimal <b>"+limits.images+"</b>\n• Video: maksimal <b>"+limits.videos+"</b>\n• Audio: maksimal <b>"+limits.audios+"</b>\n• "+mediaRules+"\n• Ukuran maksimal <b>20 MB per file</b>.\n\n"+(family==="wan3"?"⚠️ WAN 3.0 wajib menggunakan minimal 1 foto.":"Media referensi bersifat opsional.");
+  kb={inline_keyboard:[[{text:"✅ Selesai / Lanjut",callback_data:"sml_media_done"},{text:"🗑️ Hapus Terakhir",callback_data:"sml_remove"}],...(s.state.family!=="wan3"?[[{text:"⏭️ Lewati Media",callback_data:"sml_media_skip"}]]:[]),[{text:"✖️ Batal",callback_data:"sml_cancel"},{text:"⬅️ Kembali",callback_data:"sml_back"}]]};
  }else if(s.step==="prompt"){
-  text="✍️ <b>MASUKKAN PROMPT</b>\nJelaskan subjek, aksi/gerakan, suasana, detail adegan, dan pergerakan kamera.\n\nKetik maksimal 4.000 karakter atau kirim file .txt UTF-8 maksimal 1 MB. Batas model: "+Number(s.state.config.prompt_max_chars).toLocaleString("id-ID")+" karakter.";
+  const max=Number(s.state.config.prompt_max_chars||14000);
+  text="✍️ <b>TULIS PROMPT ADEGAN / GERAKAN</b>\n\n"+"Model: <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\n\n"+"Tulis apa yang ingin terlihat di video: subjek, aksi/gerakan, suasana, dan gerakan kamera. Tulis jelas dan berurutan.\n\n"+"📨 <b>CARA MENGIRIM</b>\n"+"• Ketik langsung di chat: maksimal <b>4.000 karakter</b>.\n"+"• Prompt lebih panjang: kirim satu file <b>.txt UTF-8</b> (maksimal <b>1 MB</b>).\n\n"+"📏 <b>BATAS KHUSUS MODEL INI</b>\n"+"Maksimal <b>"+max.toLocaleString("id-ID")+" karakter</b>. Bot akan menolak prompt yang melebihi batas ini.\n\n"+"Contoh: “Seorang karakter berjalan perlahan ke depan, kamera mengikuti dari samping, suasana sinematik, gerakan natural.”\n\nKirim teks atau file .txt sekarang.";
  }else if(s.step==="summary"){
   const a=await getAccount(from);if(!a||a.blocked)return send(chat,"Akun tidak aktif.",menuKeyboard);
   const price=Number(s.state.price),admin=a.role==="admin",charged=admin?0:price,enough=admin||a.balance>=price;
-  text="🧾 <b>KONFIRMASI GENERATE</b>\n\nModel: <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\nResolusi: <b>"+wzEsc(s.state.config.resolution)+"</b>\nDurasi: <b>"+d.duration+" detik</b>\nRasio: <b>"+wzEsc(d.aspect_ratio)+"</b>\nReferensi: <b>"+d.images.length+" foto · "+d.videos.length+" video · "+d.audios.length+" audio</b>\nPrompt: <b>"+String(d.prompt||"").length.toLocaleString("id-ID")+" karakter</b>\n\nHarga: <b>"+(admin?"GRATIS ADMIN":"Rp"+price.toLocaleString("id-ID"))+"</b>\nSaldo: <b>Rp"+a.balance.toLocaleString("id-ID")+"</b>\nSisa: <b>Rp"+Math.max(0,a.balance-charged).toLocaleString("id-ID")+"</b>";
-  kb={inline_keyboard:[...(enough?[[{text:"✅ KONFIRMASI GENERATE",callback_data:"sml_confirm"}]]:[]),...(!enough?[[{text:"➕ ISI SALDO",callback_data:"menu_topup"}]]:[]),[{text:"⬅️ KEMBALI",callback_data:"sml_back"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]]};
+  const prompt=String(d.prompt||"");
+  const promptInfo=d.prompt_file_name?"📄 <b>Prompt dari file:</b> "+wzEsc(d.prompt_file_name)+"\nSeluruh isi file berhasil dibaca ("+prompt.length.toLocaleString("id-ID")+" karakter).\nIsi prompt lengkap akan digunakan saat generate.":"📝 <b>Prompt:</b> "+(prompt?"Input manual · "+prompt.length.toLocaleString("id-ID")+" karakter":"Tidak diperlukan oleh model.");
+  text="🧾 <b>KONFIRMASI GENERATE VIDEO</b>\n\n"+
+   "Model: <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\n"+
+   "Resolusi: <b>"+wzEsc(s.state.config.resolution)+"</b>\n"+
+   "Harga: <b>"+(admin?"GRATIS ADMIN":"Rp"+price.toLocaleString("id-ID"))+"</b>\n"+
+   "Saldo sekarang: <b>Rp"+Number(a.balance).toLocaleString("id-ID")+"</b>\n"+
+   "Sisa setelah generate: <b>Rp"+Math.max(0,a.balance-charged).toLocaleString("id-ID")+"</b>\n"+
+   "Durasi: <b>"+d.duration+" detik</b>\n"+
+   "Rasio: <b>"+wzEsc(d.aspect_ratio)+"</b>\n"+
+   "Referensi: <b>"+d.images.length+" foto · "+d.videos.length+" video · "+d.audios.length+" audio</b>\n\n"+promptInfo;
+  const note=admin?"\n\n🛡️ Generate admin gratis. Saldo tidak akan dipotong.":enough?"":"\n\n⚠️ <b>Saldo tidak mencukupi.</b> Silakan isi saldo sebelum generate.";
+  const footer="\n\nVideo hanya akan dibuat setelah tombol konfirmasi ditekan.";
+  text+=note+footer;
+  kb={inline_keyboard:[...(enough?[[{text:"✅ KONFIRMASI GENERATE",callback_data:"sml_confirm"}]]:[]),[{text:"⬅️ Kembali",callback_data:"sml_back"},{text:"✖️ Batal",callback_data:"sml_cancel"}],...(!enough?[[{text:"➕ Isi Saldo",callback_data:"menu_topup"}]]:[])]};
  }
  await smlPut(Number(from.id),chat,s.user_id,s.model_id,s.step,s.state);
  const rendered=await renderMenu(chat,Number(s.state.message_id||0)||undefined,text,kb);
