@@ -189,13 +189,15 @@ const APPROVED_VIDEO_MODEL_IDS = new Set([
   "upscale_video"
 ]);
 
+let videoCatalogCache: { expiresAt: number; rows: Array<{ id: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }> } | null = null;
 async function getPricedVideoCatalog(): Promise<Array<{ id: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }>> {
-  // Admin pricing rows are the allowlist; all other PosBot models stay hidden.
+  // Cache the enabled customer catalog briefly to avoid repeating the same DB query on every button.
+  if (videoCatalogCache && videoCatalogCache.expiresAt > Date.now()) return videoCatalogCache.rows;
   const { data, error } = await getDb().from("generation_pricing")
     .select("provider,model,label,credits_per_generation,enabled,config")
     .eq("enabled", true);
   if (error) throw error;
-  return (data ?? [])
+  const rows = (data ?? [])
     .filter((r: any) => String(r.provider).toLowerCase() === "posbot" &&
       APPROVED_VIDEO_MODEL_IDS.has(String(r.model)) &&
       Number.isSafeInteger(Number(r.credits_per_generation)) && Number(r.credits_per_generation) > 0 &&
@@ -208,6 +210,8 @@ async function getPricedVideoCatalog(): Promise<Array<{ id: string; name: string
       config: r.config || {}
     }))
     .sort((a: any, b: any) => a.price - b.price || a.label.localeCompare(b.label, "id"));
+  videoCatalogCache = { rows, expiresAt: Date.now() + 5000 };
+  return rows;
 }
 async function showVideoCategories(chatId: number, messageId?: number) {
   try {
@@ -283,7 +287,8 @@ function customerSafeError(value: unknown) {
   return "Layanan AI sedang mengalami kendala. Saldo yang terpotong akan dikembalikan otomatis jika proses generate gagal.";
 }
 function publicModelLabel(value: unknown, fallback = "Model Video") {
-  const label = String(value || "").replace(/pos\s*bot/ig, "AI").replace(/provider/ig, "AI").trim();
+  // Provider brands are internal routing details and must never appear in customer model names.
+  const label = String(value || "").replace(/pos\s*bot/ig, "").replace(/\bsml\b/ig, "").replace(/\bprovider\b/ig, "").replace(/\s{2,}/g, " ").replace(/^[\s·|—-]+|[\s·|—-]+$/g, "").trim();
   return label || fallback;
 }
 const POSBOT_BASE = "https://api.posbot.web.id/api/v1";
