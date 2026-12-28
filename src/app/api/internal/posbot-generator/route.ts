@@ -522,7 +522,7 @@ async function submit(body: any) {
   const promptMax = Number(model.config?.prompt_max_chars ?? 40000);
   if (!Number.isSafeInteger(promptMax) || promptMax < 1) throw new Error("Konfigurasi batas prompt model tidak valid.");
   if (prompt.length > promptMax) throw new Error("Prompt terlalu panjang (maksimal " + promptMax.toLocaleString("id-ID") + " karakter untuk model ini).");
-  if (!["upscale_video","kling_30_std"].includes(modelId) && !prompt.trim()) throw new Error("Prompt wajib diisi.");
+  if (!["upscale_video","motion_control_std"].includes(modelId) && !prompt.trim()) throw new Error("Prompt wajib diisi.");
   const price = Number(model.credits_per_generation);
   const cost = Number(model.config?.developer_price_idr || 0);
   if (!Number.isSafeInteger(price) || price <= 0) throw new Error("Harga jual model tidak valid.");
