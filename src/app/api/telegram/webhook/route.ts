@@ -949,7 +949,7 @@ async function wzSummary(chat:number,from:any,s:any){
  const footer="\n\nVideo hanya akan dibuat setelah tombol konfirmasi ditekan.";
  return send(chat,lines+note+footer,{inline_keyboard:[
    ...(enough?[[{text:"✅ KONFIRMASI GENERATE",callback_data:"wz_generate"}]]:[]),
-   [{text:"✖️ Batal",callback_data:"wz_cancel"}],
+   [{text:"⬅️ Kembali",callback_data:"wz_back"},{text:"✖️ Batal",callback_data:"wz_cancel"}],
    ...(!enough?[[{text:"➕ Isi Saldo",callback_data:"menu_topup"}]]:[])
  ]});
 }
@@ -1017,7 +1017,7 @@ async function wzAction(chat:number,from:any,action:string,messageId?:number){co
  else if(s.step==="prompt")prev=s.model_id==="kling4_ref_720p_15s"?"videos":s.model_id==="wan3_ref_720p_30s"?"wanmedia":s.model_id==="sd26_720p_30s"?(d.mode==="t2v"?"ratio":"images"):"images";
  else if(s.step==="ratio")prev="mode";
  else if(s.step==="duration")prev="prompt";
- else if(s.step==="summary")prev=s.model_id==="upscale_video"?"fps":s.model_id==="happywan_480p_25s"?"ratio":s.model_id==="wan3_ref_720p_30s"?"duration":"prompt";
+ else if(s.step==="summary")prev=s.model_id==="motion_control_std"?"motion":s.model_id==="upscale_video"?"fps":s.model_id==="happywan_480p_25s"?"ratio":s.model_id==="wan3_ref_720p_30s"?"duration":"prompt";
  else if(s.step==="images")prev=s.model_id==="sd26_720p_30s"?"ratio":"";
  if(!prev){await wzDel(uid);return showVideoCategories(chat,messageId);}
  return wzNext(chat,from,s,prev);
