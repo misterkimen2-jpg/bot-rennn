@@ -1086,7 +1086,7 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
   else if(family==="seedance_vip"||family==="seedance_26")inputDesc="Input: hingga 30 foto, 10 video referensi (total maks. 30 detik), 10 audio, lalu prompt.";
   else if(family==="seedance_flash"||family==="seedance_26_flash")inputDesc="Input: hingga 10 foto, 5 video referensi (total maks. 30 detik), 5 audio, lalu prompt.";
   else inputDesc="Input: hingga 50 foto, 10 video dan 10 audio referensi, lalu prompt. Durasi media referensi maks. 45 detik per file.";
-  const intro=buildGeneratorIntro(label,price,inputDesc+"\\nDurasi output: "+durationText+" detik.\\nRasio dan resolusi mengikuti pilihan model.","sml_start","sml_back");
+  const intro=buildGeneratorIntro(label,price,inputDesc+"\nDurasi output: "+durationText+" detik.\nRasio dan resolusi mengikuti pilihan model.","sml_start","sml_back");
   text=intro.text;
   kb=intro.keyboard;
  }else if(s.step==="resolution"){
