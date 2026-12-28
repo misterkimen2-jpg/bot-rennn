@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { createClient } from "@/lib/kosting-db";
+import { storeProviderVideo, isSylnObject, headSylnObject } from "@/lib/syln-storage";
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -16,7 +17,7 @@ async function createDownloadLink(job: any) {
   const token = Array.from(bytes).map(x => x.toString(16).padStart(2, "0")).join("");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const tokenHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   const { error } = await db.from("generation_download_tokens").insert({
     token_hash: tokenHash, job_id: job.id, user_id: job.user_id, expires_at: expiresAt
   });
@@ -30,7 +31,7 @@ async function deliverWithPrivateLink(job: any, label: string, keyboard: any) {
     "✅ <b>VIDEO SELESAI</b>\nModel: " + label +
     "\n\n📥 Video tidak dapat dikirim langsung ke Telegram. Unduh melalui tautan BOT RENNN berikut:\n" +
     '<a href="' + link.url + '">📥 UNDUH VIDEO</a>' +
-    "\n\nTautan BOT RENNN berlaku maksimal 7 hari selama file masih tersedia dari layanan. Jangan bagikan tautan ini kepada orang lain.", keyboard);
+    "\n\nTautan unduhan berlaku selama 24 jam. Jangan bagikan tautan ini kepada orang lain.", keyboard);
   const { error } = await db.from("generation_jobs").update({
     telegram_sent_at: new Date().toISOString(), delivery_status: "sent",
     delivery_locked_at: null, output_expires_at: link.expiresAt
@@ -348,88 +349,62 @@ async function deliverCompletedJob(jobId: string) {
   await db.from("generation_jobs").update({ telegram_send_attempts: attempt }).eq("id", jobId);
   const { data: modelRow } = await db.from("generation_pricing").select("label")
     .eq("provider", job.provider || "posbot").eq("model", job.model).maybeSingle();
-  const label = publicModelLabel(modelRow?.label || job.model_label);
+  const label = publicModelLabel(modelRow?.label || job.model);
   const keyboard = { inline_keyboard: [[
     { text: "🎬 Generate Lagi", callback_data: "menu_generate" },
     { text: "🏠 Menu Utama", callback_data: "menu" }
   ]] };
-  let storagePath = String(job.output_storage_path || "");
-  let sent = false;
-  let lastError = "";
 
-  // Keep video files on the provider CDN. Do not copy generated videos into Supabase Storage.
   try {
-    let providerUrl = String(job.result_url || "");
-    let head = await fetch(providerUrl, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(15000) });
-    if ([403, 404, 410].includes(head.status) && job.provider_job_id) {
-      await head.body?.cancel();
-      try {
-        const statusBody = await posbot("/status/" + encodeURIComponent(String(job.provider_job_id)));
-        const latest = statusBody?.result && typeof statusBody.result === "object"
-          ? statusBody.result
-          : statusBody?.data && typeof statusBody.data === "object" ? statusBody.data : statusBody;
-        const refreshed = latest?.result_url || latest?.video_url || latest?.output_url || latest?.url;
-        if (refreshed) {
-          providerUrl = String(refreshed);
-          await db.from("generation_jobs").update({ result_url: providerUrl }).eq("id", jobId);
-          head = await fetch(providerUrl, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(15000) });
-        }
-      } catch (refreshError) {
-        console.warn("[PROVIDER_URL_REFRESH_FAILED]", String(refreshError).slice(0, 180));
-      }
-    }
-    const size = Number(head.headers.get("content-length") || 0);
-    const headOk = head.ok;
-    await head.body?.cancel();
-    if (!headOk) throw new Error("CDN provider tidak dapat diakses: HTTP " + head.status);
-    if (size > 50 * 1024 * 1024 || size <= 0) {
-      await deliverWithPrivateLink({ ...job, result_url: providerUrl, output_storage_path: null }, label, keyboard);
-      sent = true;
-      lastError = "";
+    const stored = isSylnObject(job.result_url)
+      ? { reference: job.result_url, size: (await headSylnObject(job.result_url.slice(5))).size }
+      : await storeProviderVideo(String(job.result_url), String(job.id));
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const { error: storageUpdateError } = await db.from("generation_jobs").update({
+      result_url: stored.reference, output_expires_at: expiresAt
+    }).eq("id", jobId);
+    if (storageUpdateError) throw storageUpdateError;
+    const storedJob = { ...job, result_url: stored.reference };
+    if (stored.size > 50 * 1024 * 1024 || stored.size <= 0) {
+      await deliverWithPrivateLink(storedJob, label, keyboard);
     } else {
-      const direct = await fetch("https://api.telegram.org/bot" + TG + "/sendVideo", {
+      const link = await createDownloadLink(storedJob);
+      const response = await fetch("https://api.telegram.org/bot" + TG + "/sendVideo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          chat_id: job.telegram_chat_id, video: (await createDownloadLink({ ...job, result_url: providerUrl })).url,
+          chat_id: job.telegram_chat_id, video: link.url,
           caption: "✅ Video selesai! Model: " + label, supports_streaming: true, reply_markup: keyboard
         }),
         signal: AbortSignal.timeout(60000)
       });
-      const directBody = await direct.json().catch(() => ({}));
-      if (!direct.ok || !directBody?.ok) throw new Error(directBody.description || "Pengiriman video dari CDN provider gagal.");
-      sent = true;
-      lastError = "";
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body?.ok) {
+        await deliverWithPrivateLink(storedJob, label, keyboard);
+      } else {
+        const mid = Number(body?.result?.message_id);
+        if (Number.isSafeInteger(mid) && mid > 0) {
+          await db.from("telegram_bot_messages").upsert(
+            { chat_id: Number(job.telegram_chat_id), message_id: mid },
+            { onConflict: "chat_id,message_id" }
+          );
+        }
+        const { error: sentError } = await db.from("generation_jobs").update({
+          telegram_sent_at: new Date().toISOString(), delivery_status: "sent",
+          delivery_locked_at: null, delivery_next_attempt_at: null,
+          output_expires_at: expiresAt, error_message: null
+        }).eq("id", jobId).is("telegram_sent_at", null);
+        if (sentError) console.error("[TELEGRAM_SENT_MARK_FAILED]", JSON.stringify({ job_id: jobId, error: sentError.message }));
+      }
     }
+    console.log("[TELEGRAM_DELIVERY_OK]", JSON.stringify({ job_id: jobId, attempt, storage: "syln", expires_at: expiresAt }));
   } catch (deliveryError) {
-    lastError = String(deliveryError).slice(0, 700);
-  }
-
-  if (sent) {
-    const sentAt = new Date().toISOString();
-    const { error: sentUpdateError } = await db.from("generation_jobs").update({
-      telegram_sent_at: sentAt,
-      delivery_status: "sent",
-      delivery_locked_at: null,
-      delivery_next_attempt_at: null,
-      output_expires_at: null,
-      error_message: null
-    }).eq("id", jobId).is("telegram_sent_at", null);
-
-    if (sentUpdateError) {
-      // Keep the object so the next sweep can reconcile the delivery record safely.
-      console.error("[TELEGRAM_SENT_MARK_FAILED]", JSON.stringify({ job_id: jobId, error: sentUpdateError.message }));
-    }
-    console.log("[TELEGRAM_DELIVERY_OK]", JSON.stringify({ job_id: jobId, attempt, temporary_video_deleted: !sentUpdateError && !storagePath }));
-  } else {
-    // Never abandon a completed generation because a finite retry counter was reached.
-    // The minute cron sweep will resume delivery using exponential backoff.
+    const lastError = String(deliveryError).slice(0, 700);
     const delayMinutes = Math.min(60, Math.pow(2, Math.min(attempt - 1, 6)));
     await db.from("generation_jobs").update({
-      delivery_status: "retrying",
-      delivery_locked_at: null,
+      delivery_status: "retrying", delivery_locked_at: null,
       delivery_next_attempt_at: new Date(Date.now() + delayMinutes * 60000).toISOString(),
-      error_message: ("Telegram delivery attempt " + attempt + " failed: " + lastError).slice(0, 1000)
+      error_message: ("BOT RENNN delivery attempt " + attempt + " failed: " + lastError).slice(0, 1000)
     }).eq("id", jobId);
     console.error("[TELEGRAM_DELIVERY_FAILED]", JSON.stringify({ job_id: jobId, attempt, error: lastError }));
   }
