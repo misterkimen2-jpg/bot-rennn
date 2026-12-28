@@ -100,6 +100,14 @@ try {
   await client.query("COMMIT");
   console.log("[kosting-schema] Seedance 2.6 catalog verified (admin pricing required)");
 
+  // Hide the legacy Kling Standard entry because the live PosBot catalog does not contain it.
+  // Keep it disabled until the provider explicitly lists and verifies this model.
+  const providerCatalogSql = await readFile(join(process.cwd(), "db/migrations/005_provider_catalog_alignment.sql"), "utf8");
+  await client.query("BEGIN");
+  await client.query(providerCatalogSql);
+  await client.query("COMMIT");
+  console.log("[kosting-schema] provider catalog alignment verified");
+
   const verify = await client.query(
     "SELECT count(*)::int AS table_count FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
     [requiredTables]
