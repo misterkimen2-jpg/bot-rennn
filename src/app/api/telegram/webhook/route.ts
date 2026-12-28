@@ -471,12 +471,16 @@ async function requireVideoCredit(chatId: number, from: any, messageId?: number)
   await renderMenu(chatId, messageId, text, keyboard);
   return false;
 }
-function renderGeneratorIntro(chatId:number,messageId:number|undefined,modelLabel:string,price:number,description:string,startCallback:string,backCallback:string){
+function buildGeneratorIntro(modelLabel:string,price:number,description:string,startCallback:string,backCallback:string){
   const safeLabel=modelLabel.replace(/[&<>]/g,"");
-  const text="🎬 <b>"+safeLabel+"</b>\nHarga: <b>Rp"+price.toLocaleString("id-ID")+"</b>\n\n"+description;
-  return renderMenu(chatId,messageId,text,{inline_keyboard:[
-    [{text:"▶️ Mulai",callback_data:startCallback},{text:"⬅️ Kembali",callback_data:backCallback}]
-  ]});
+  return {
+    text:"🎬 <b>"+safeLabel+"</b>\nHarga: <b>Rp"+price.toLocaleString("id-ID")+"</b>\n\n"+description,
+    keyboard:{inline_keyboard:[[{text:"▶️ Mulai",callback_data:startCallback},{text:"⬅️ Kembali",callback_data:backCallback}]]}
+  };
+}
+function renderGeneratorIntro(chatId:number,messageId:number|undefined,modelLabel:string,price:number,description:string,startCallback:string,backCallback:string){
+  const intro=buildGeneratorIntro(modelLabel,price,description,startCallback,backCallback);
+  return renderMenu(chatId,messageId,intro.text,intro.keyboard);
 }
 async function handleAction(chatId: number, from: any, action: string, messageId?: number) {
   const acc = await getAccount(from);
@@ -1082,8 +1086,9 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
   else if(family==="seedance_vip"||family==="seedance_26")inputDesc="Input: hingga 30 foto, 10 video referensi (total maks. 30 detik), 10 audio, lalu prompt.";
   else if(family==="seedance_flash"||family==="seedance_26_flash")inputDesc="Input: hingga 10 foto, 5 video referensi (total maks. 30 detik), 5 audio, lalu prompt.";
   else inputDesc="Input: hingga 50 foto, 10 video dan 10 audio referensi, lalu prompt. Durasi media referensi maks. 45 detik per file.";
-  text="🎬 <b>"+wzEsc(label)+"</b>\nHarga: <b>Rp"+price.toLocaleString("id-ID")+"</b>\n\n"+inputDesc+"\nDurasi output: "+durationText+" detik.\nRasio dan resolusi mengikuti pilihan model.";
-  kb={inline_keyboard:[[{text:"▶️ Mulai",callback_data:"sml_start"},{text:"⬅️ Kembali",callback_data:"sml_back"}]]};
+  const intro=buildGeneratorIntro(label,price,inputDesc+"\\nDurasi output: "+durationText+" detik.\\nRasio dan resolusi mengikuti pilihan model.","sml_start","sml_back");
+  text=intro.text;
+  kb=intro.keyboard;
  }else if(s.step==="resolution"){
   const rows=(await smlRows()).filter((r:any)=>r.config?.family===s.state.family).sort((a:any,b:any)=>Number(a.credits_per_generation)-Number(b.credits_per_generation));
   text="🎬 <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\n\nPilih resolusi output yang ingin digunakan:";
