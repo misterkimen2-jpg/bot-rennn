@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/kosting-db";
+import { isSylnObject, sylnKey, headSylnObject, getSylnObject } from "@/lib/syln-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,37 @@ async function proxy(req: Request, context: { params: Promise<{ token: string }>
 
     if (jobError || !job || job.status !== "completed" || !job.result_url) {
       return new Response("Video tidak tersedia lagi.", { status: 410 });
+    }
+
+    if (isSylnObject(job.result_url)) {
+      const key = sylnKey(String(job.result_url));
+      const range = req.headers.get("range") || undefined;
+      const metadata = await headSylnObject(key);
+      const object = req.method === "HEAD" ? null : await getSylnObject(key, range);
+      const body = object?.Body;
+      if (req.method === "GET" && !body) return new Response("Video tidak tersedia.", { status: 410 });
+      if (req.method === "GET") {
+        const { error: usageError } = await db.from("generation_download_tokens").update({
+          last_used_at: new Date().toISOString(),
+          download_count: Number(grant.download_count || 0) + 1
+        }).eq("id", grant.id);
+        if (usageError) console.error("[VIDEO_DOWNLOAD] usage update failed", usageError.message);
+      }
+      const headers = new Headers({
+        "Content-Type": metadata.contentType || "video/mp4",
+        "Content-Disposition": 'attachment; filename="' + safeFilename("BOT-RENNN-" + String(job.id).slice(0, 8) + ".mp4") + '"',
+        "Cache-Control": "private, no-store, max-age=0",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Accept-Ranges": "bytes"
+      });
+      const length = object?.ContentLength ?? metadata.size;
+      if (length) headers.set("Content-Length", String(length));
+      if (object?.ContentRange) headers.set("Content-Range", object.ContentRange);
+      return new Response(req.method === "HEAD" ? null : body!.transformToWebStream(), {
+        status: object?.$metadata?.httpStatusCode === 206 ? 206 : 200,
+        headers
+      });
     }
 
     let sourceUrl: URL;
