@@ -471,6 +471,13 @@ async function requireVideoCredit(chatId: number, from: any, messageId?: number)
   await renderMenu(chatId, messageId, text, keyboard);
   return false;
 }
+function renderGeneratorIntro(chatId:number,messageId:number|undefined,modelLabel:string,price:number,description:string,startCallback:string,backCallback:string){
+  const safeLabel=modelLabel.replace(/[&<>]/g,"");
+  const text="🎬 <b>"+safeLabel+"</b>\\nHarga: <b>Rp"+price.toLocaleString("id-ID")+"</b>\\n\\n"+description;
+  return renderMenu(chatId,messageId,text,{inline_keyboard:[
+    [{text:"▶️ Mulai",callback_data:startCallback},{text:"⬅️ Kembali",callback_data:backCallback}]
+  ]});
+}
 async function handleAction(chatId: number, from: any, action: string, messageId?: number) {
   const acc = await getAccount(from);
   if (!acc) return showJoin(chatId);
@@ -487,7 +494,22 @@ async function handleAction(chatId: number, from: any, action: string, messageId
     if (action === "admin_account") return send(chatId, "👤 <b>AKUN ADMIN</b>\nTelegram ID: <code>" + from.id + "</code>\nUsername: @" + String(from.username ?? "-").replace(/[&<>]/g, "") + "\nStatus: Aktif\nMode: Admin", adminKeyboard);
     if (action === "admin_customer_mode") return showMenu(chatId, from, messageId);
   }
-  if (action.startsWith("modelpick_")) { const modelId=decodeURIComponent(action.slice("modelpick_".length)); const models=await getPricedVideoCatalog(); const m=models.find(x=>x.id===modelId); if(!m)return send(chatId,"Model tidak aktif.",menuKeyboard); const req:Record<string,string>={"motion_control_std":"Input: 1 foto karakter + 1 video gerakan (maks. 30 detik). Tidak perlu prompt.","upscale_video":"Input: 1 video (maks. 30 detik). Pilih upscale 2x/4x dan FPS 60/30.","happywan_480p_25s":"Input: 1–10 gambar referensi + prompt gerakan. Pilih rasio 9:16 atau 16:9. Durasi tetap 25 detik.","kling4_ref_720p_15s":"Input: 1–10 gambar, 0–5 video referensi opsional, lalu prompt. Gunakan @Image1 dan @Video1 dalam prompt.","wan3_ref_720p_30s":"Input: 1–9 gambar dan/atau 1–5 video referensi, lalu prompt. Durasi output + total video referensi maksimal 30 detik.","sd26_720p_30s":"Pilih mode teks/gambar/referensi. Untuk mode gambar/referensi, kirim hingga 10 gambar lalu prompt. Wajah orang asli ditolak filter."}; const desc=req[modelId]||"Input: 1–50 gambar referensi + prompt. Rasio mengikuti media referensi."; return renderMenu(chatId,messageId,"🎬 <b>"+m.label+"</b>\nHarga: <b>Rp"+m.price.toLocaleString("id-ID")+"</b>\n\n"+desc,{inline_keyboard:[[{text:"▶️ Mulai",callback_data:"wz_start_"+modelId},{text:"⬅️ Kembali",callback_data:"menu_generate"}]]}); }
+  if (action.startsWith("modelpick_")) {
+    const modelId=decodeURIComponent(action.slice("modelpick_".length));
+    const models=await getPricedVideoCatalog();
+    const m=models.find(x=>x.id===modelId);
+    if(!m)return send(chatId,"Model tidak aktif.",menuKeyboard);
+    const req:Record<string,string>={
+      "motion_control_std":"Input: 1 foto karakter + 1 video gerakan (maks. 30 detik). Tidak perlu prompt.",
+      "upscale_video":"Input: 1 video (maks. 30 detik). Pilih upscale 2x/4x dan FPS 60/30.",
+      "happywan_480p_25s":"Input: 1–10 gambar referensi + prompt gerakan. Pilih rasio 9:16 atau 16:9. Durasi tetap 25 detik.",
+      "kling4_ref_720p_15s":"Input: 1–10 gambar, 0–5 video referensi opsional, lalu prompt. Gunakan @Image1 dan @Video1 dalam prompt.",
+      "wan3_ref_720p_30s":"Input: 1–9 gambar dan/atau 1–5 video referensi, lalu prompt. Durasi output + total video referensi maksimal 30 detik.",
+      "sd26_720p_30s":"Pilih mode teks/gambar/referensi. Untuk mode gambar/referensi, kirim hingga 10 gambar lalu prompt. Wajah orang asli ditolak filter."
+    };
+    const desc=req[modelId]||"Input: 1–50 gambar referensi + prompt. Rasio mengikuti media referensi.";
+    return renderGeneratorIntro(chatId,messageId,m.label,m.price,desc,"wz_start_"+modelId,"menu_generate");
+  }
   if (action === "topup_qris") {
     return renderMenu(chatId, messageId,
       "⚡ <b>TOP UP OTOMATIS VIA QRIS</b>\n\nPilih nominal kredit yang ingin kamu terima. Total pembayaran akan ditampilkan setelah QRIS dibuat.",
@@ -1049,7 +1071,21 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
  const d=s.state.data;
  let text="";
  let kb:any={inline_keyboard:[[{text:"✖️ Batal",callback_data:"sml_cancel"},{text:"⬅️ Kembali",callback_data:"sml_back"}]]};
- if(s.step==="resolution"){
+ if(s.step==="intro"){
+  const family=s.state.family,config=s.state.config||{};
+  const label=String(s.state.variant_label||SML_FAMILY_META[family]+" "+String(config.resolution||"")).trim();
+  const price=Number(s.state.price||0);
+  const durationOptions=Array.isArray(config.duration_options)?config.duration_options.map(Number):[];
+  const durationText=durationOptions.length?durationOptions.join(", "):((config.duration_min||5)+"–"+(config.duration_max||30));
+  let inputDesc="";
+  if(family==="wan3")inputDesc="Input: 1–10 foto, hingga 5 video referensi (total maks. 15 detik), hingga 5 audio, lalu prompt. Foto wajib.";
+  else if(family==="seedance_vip"||family==="seedance_26")inputDesc="Input: hingga 30 foto, 10 video referensi (total maks. 30 detik), 10 audio, lalu prompt.";
+  else if(family==="seedance_flash"||family==="seedance_26_flash")inputDesc="Input: hingga 10 foto, 5 video referensi (total maks. 30 detik), 5 audio, lalu prompt.";
+  else inputDesc="Input: hingga 50 foto, 10 video dan 10 audio referensi, lalu prompt. Durasi media referensi maks. 45 detik per file.";
+  const maxPrompt=Number(config.prompt_max_chars||14000);
+  text="🎬 <b>"+wzEsc(label)+"</b>\\nHarga: <b>Rp"+price.toLocaleString("id-ID")+"</b>\\n\\n"+inputDesc+"\\nDurasi output: "+durationText+" detik.\\nRasio dan resolusi mengikuti pilihan model.";
+  kb={inline_keyboard:[[{text:"▶️ Mulai",callback_data:"sml_start"},{text:"⬅️ Kembali",callback_data:"sml_back"}]]};
+ }else if(s.step==="resolution"){
   const rows=(await smlRows()).filter((r:any)=>r.config?.family===s.state.family).sort((a:any,b:any)=>Number(a.credits_per_generation)-Number(b.credits_per_generation));
   text="🎬 <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\n\nPilih resolusi output yang ingin digunakan:";
   kb={inline_keyboard:rows.map((r:any)=>[{text:String(r.config.resolution).toUpperCase()+" · Rp"+Number(r.credits_per_generation).toLocaleString("id-ID"),callback_data:"sml_res_"+r.model}]).concat([[{text:"⬅️ Kembali ke Daftar Model",callback_data:"sml_back_models"},{text:"✖️ Batal",callback_data:"sml_cancel"}]])};
@@ -1132,10 +1168,10 @@ async function smlAction(chat:number,from:any,action:string,messageId?:number){
  if(action.startsWith("sml_pick_"))return smlStart(chat,from,action.slice(9),messageId);
  const s=await smlGet(uid);if(!s)return send(chat,"Sesi generate sudah berakhir. Pilih model lagi.",menuKeyboard);const d=s.state.data;
  if(action==="sml_cancel"){await smlDel(uid);return renderMenu(chat,messageId,"Generate dibatalkan. Saldo tidak dipotong.",menuKeyboard);}
- if(action==="sml_back_models"){return showCombinedVideoCategories(chat,messageId);}if(action==="sml_back"){const prev=s.step==="summary"?"prompt":s.step==="prompt"?"media":s.step==="media"?"ratio":s.step==="ratio"?"duration":s.step==="duration"?"resolution":"prompt";return smlRender(chat,from,s,prev);}
+ if(action==="sml_back_models"){return showCombinedVideoCategories(chat,messageId);}if(action==="sml_start"){if(s.step!=="intro")return send(chat,"Sesi model tidak valid. Pilih model kembali.",menuKeyboard);return smlRender(chat,from,s,"duration");}if(action==="sml_back"){if(s.step==="intro")return smlRender(chat,from,s,"resolution");const prev=s.step==="summary"?"prompt":s.step==="prompt"?"media":s.step==="media"?"ratio":s.step==="ratio"?"duration":s.step==="duration"?"resolution":"prompt";return smlRender(chat,from,s,prev);}
  if(action.startsWith("sml_res_")){
   const id=action.slice(8),row=(await smlRows()).find((r:any)=>r.model===id&&r.config?.family===s.state.family);if(!row)return send(chat,"Pilihan resolusi tidak aktif.",menuKeyboard);
-  s.state.variant_model=id;s.state.config=row.config;s.state.price=Number(row.credits_per_generation);return smlRender(chat,from,s,"duration");
+  s.state.variant_model=id;s.state.config=row.config;s.state.price=Number(row.credits_per_generation);s.state.variant_label=String(row.label||SML_FAMILY_META[s.state.family]+" "+String(row.config?.resolution||"")).trim();return smlRender(chat,from,s,"intro");
  }
  if(action.startsWith("sml_dur_")){const n=Number(action.slice(8)),opts=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[],min=Number(s.state.config.duration_min??5),max=Number(s.state.config.duration_max??30);if(!Number.isInteger(n)||(opts.length?!opts.includes(n):n<min||n>max))return send(chat,"Durasi tidak didukung model ini.",smlNavKeyboard);d.duration=n;s.state.data=d;return smlRender(chat,from,s,"ratio");}
  if(action.startsWith("sml_ratio_")){const v=action.slice(10).replace(/_/g,":"),actual=v.toLowerCase()==="adaptive"?"Adaptive":v;const opts=(s.state.config.aspect_ratio_options||[]).map((x:any)=>String(x).toLowerCase());if(opts.length&&!opts.includes(actual.toLowerCase()))return send(chat,"Rasio tidak didukung.",smlNavKeyboard);d.aspect_ratio=actual;s.state.data=d;return smlRender(chat,from,s,"media");}
