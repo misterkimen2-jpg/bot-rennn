@@ -1048,7 +1048,7 @@ async function smlRender(chat:number,from:any,s:any,step?:string){
  if(s.step==="resolution"){
   const rows=(await smlRows()).filter((r:any)=>r.config?.family===s.state.family).sort((a:any,b:any)=>Number(a.credits_per_generation)-Number(b.credits_per_generation));
   text="🎬 <b>"+wzEsc(SML_FAMILY_META[s.state.family])+"</b>\nPilih resolusi:";
-  kb={inline_keyboard:rows.map((r:any)=>[{text:String(r.config.resolution).toUpperCase()+" · Rp"+Number(r.credits_per_generation).toLocaleString("id-ID"),callback_data:"sml_res_"+r.model}]).concat([[{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
+  kb={inline_keyboard:rows.map((r:any)=>[{text:String(r.config.resolution).toUpperCase()+" · Rp"+Number(r.credits_per_generation).toLocaleString("id-ID"),callback_data:"sml_res_"+r.model}]).concat([[{text:"⬅️ KEMBALI KE DAFTAR MODEL",callback_data:"sml_back_models"},{text:"✖️ BATAL",callback_data:"sml_cancel"}]])};
  }else if(s.step==="duration"){
   const configured=Array.isArray(s.state.config.duration_options)?s.state.config.duration_options.map(Number):[];
   const opts=configured.length?configured:(Number.isFinite(Number(s.state.config.duration_min))&&Number.isFinite(Number(s.state.config.duration_max))?Array.from({length:Number(s.state.config.duration_max)-Number(s.state.config.duration_min)+1},(_,i)=>Number(s.state.config.duration_min)+i):[]);
@@ -1114,7 +1114,7 @@ async function smlAction(chat:number,from:any,action:string,messageId?:number){
  if(action.startsWith("sml_pick_"))return smlStart(chat,from,action.slice(9),messageId);
  const s=await smlGet(uid);if(!s)return send(chat,"Sesi generate sudah berakhir. Pilih model lagi.",menuKeyboard);const d=s.state.data;
  if(action==="sml_cancel"){await smlDel(uid);return renderMenu(chat,messageId,"Generate dibatalkan. Saldo tidak dipotong.",menuKeyboard);}
- if(action==="sml_back"){const prev=s.step==="duration"?"resolution":s.step==="ratio"?"duration":s.step==="media"?"ratio":s.step==="prompt"?"media":"prompt";return smlRender(chat,from,s,prev);}
+ if(action==="sml_back_models"){return showCombinedVideoCategories(chat,messageId);}if(action==="sml_back"){const prev=s.step==="summary"?"prompt":s.step==="prompt"?"media":s.step==="media"?"ratio":s.step==="ratio"?"duration":s.step==="duration"?"resolution":"prompt";return smlRender(chat,from,s,prev);}
  if(action.startsWith("sml_res_")){
   const id=action.slice(8),row=(await smlRows()).find((r:any)=>r.model===id&&r.config?.family===s.state.family);if(!row)return send(chat,"Pilihan resolusi tidak aktif.",menuKeyboard);
   s.state.variant_model=id;s.state.config=row.config;s.state.price=Number(row.credits_per_generation);return smlRender(chat,from,s,"duration");
