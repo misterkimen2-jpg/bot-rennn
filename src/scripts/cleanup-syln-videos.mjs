@@ -1,8 +1,17 @@
 import { Pool } from "pg";
-import { deleteSylnObject } from "../lib/syln-storage.js";
+import { S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3";
 
 const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error("DATABASE_URL Kosting belum tersedia.");
+const bucket = process.env.SYLN_S3_BUCKET;
+if (!databaseUrl || !bucket || !process.env.SYLN_S3_ACCESS_KEY_ID || !process.env.SYLN_S3_SECRET_ACCESS_KEY) {
+  throw new Error("Konfigurasi database atau Syln S3 belum lengkap.");
+}
+const s3 = new S3Client({
+  endpoint: process.env.SYLN_S3_ENDPOINT || "https://s3.syln.dev",
+  region: process.env.SYLN_S3_REGION || "auto",
+  forcePathStyle: true,
+  credentials: { accessKeyId: process.env.SYLN_S3_ACCESS_KEY_ID, secretAccessKey: process.env.SYLN_S3_SECRET_ACCESS_KEY }
+});
 const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 15000 });
 try {
   const { rows } = await pool.query(
@@ -12,7 +21,7 @@ try {
   for (const row of rows) {
     const key = String(row.result_url).slice(5);
     try {
-      await deleteSylnObject(key);
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
       await pool.query(
         "UPDATE public.generation_jobs SET result_url = NULL, output_storage_path = NULL, output_expires_at = NULL WHERE id = $1 AND result_url = $2",
         [row.id, row.result_url]
