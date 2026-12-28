@@ -108,6 +108,13 @@ try {
   await client.query("COMMIT");
   console.log("[kosting-schema] provider catalog alignment verified");
 
+  // Register the verified PosBot Motion Control model. Preserve any admin-edited sale price.
+  const motionControlSql = await readFile(join(process.cwd(), "db/migrations/006_posbot_motion_control.sql"), "utf8");
+  await client.query("BEGIN");
+  await client.query(motionControlSql);
+  await client.query("COMMIT");
+  console.log("[kosting-schema] PosBot Motion Control catalog verified");
+
   const verify = await client.query(
     "SELECT count(*)::int AS table_count FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
     [requiredTables]
