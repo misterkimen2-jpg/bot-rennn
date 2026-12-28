@@ -43,7 +43,7 @@ async function deliverWithPrivateLink(job: any, label: string, keyboard: any) {
 const ALLOWED = new Set([
   "wan3_ref_720p_30s","kling4_ref_720p_15s","happywan_ref_720p_30s",
   "happywan_ref_480p_30s","happywan_ref_720p_45s","happywan_ref_480p_45s",
-  "happywan_480p_25s","sd26_720p_30s","kling_30_std","upscale_video"
+  "happywan_480p_25s","sd26_720p_30s","upscale_video"
 ]);
 
 function b64url(input: string) {
