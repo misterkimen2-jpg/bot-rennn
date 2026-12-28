@@ -90,8 +90,6 @@ async function configureBotMenu() {
     { command: "generate", description: "Buka pilihan generator video" },
     { command: "saldo", description: "Cek saldo kredit" },
     { command: "topup", description: "Buka pilihan isi saldo" },
-    { command: "riwayat", description: "Lihat riwayat generate" },
-    { command: "download", description: "Lihat hasil video" },
     { command: "akun", description: "Lihat informasi akun" },
     { command: "bantuan", description: "Lihat panduan dan perintah bot" },
     { command: "help", description: "Lihat panduan BOT RENNN" }
@@ -173,8 +171,6 @@ const menuKeyboard = {
     [{ text: "🎬 GENERATE VIDEO", callback_data: "menu_generate" }],
     [{ text: "💰 CEK SALDO", callback_data: "menu_balance" }, { text: "➕ TOP UP", callback_data: "menu_topup" }],
     [{ text: "🎁 AFFILIATE PERMANEN 10%", callback_data: "affiliate_open" }],
-    [{ text: "📜 RIWAYAT VIDEO", callback_data: "menu_history" }],
-    [{ text: "📥 DOWNLOAD VIDEO", callback_data: "menu_download" }],
     [{ text: "👤 AKUN SAYA", callback_data: "menu_account" }, { text: "❓ BANTUAN", callback_data: "menu_help" }],
     [{ text: "📞 HUBUNGI ADMIN", url: "https://t.me/Renovt" }]
   ]
@@ -480,6 +476,7 @@ async function handleAction(chatId: number, from: any, action: string, messageId
   const acc = await getAccount(from);
   if (!acc) return showJoin(chatId);
   if (acc.blocked) return send(chatId, "⛔ Akun kamu sedang dinonaktifkan. Hubungi admin.");
+  if (action === "menu_history" || action === "menu_download") return send(chatId, "🚫 Fitur Riwayat Video dan Download Video sudah dinonaktifkan.");
   if ((action === "menu_generate" || action.startsWith("modelpick_")) && !(await requireVideoCredit(chatId, from, messageId))) return;
   if (action.startsWith("admin_")) {
     if (!(await isTelegramAdmin(Number(from.id)))) return send(chatId, "⛔ Akses admin ditolak.", menuKeyboard);
@@ -608,7 +605,7 @@ async function handleAction(chatId: number, from: any, action: string, messageId
     case "menu_account":
       return renderMenu(chatId, messageId, `👤 <b>AKUN SAYA</b>\nID Telegram: <code>${from.id}</code>\nUsername: @${from.username ?? "-"}\nStatus: Aktif\nSaldo: <b>Rp${acc.balance.toLocaleString("id-ID")}</b>`, menuKeyboard);
     case "menu_help":
-      return renderMenu(chatId, messageId, "❓ <b>BANTUAN BOT RENNN</b>\n\n/start — Aktivasi / buka bot\n/menu — Tampilkan menu utama\n/generate — Pilih kategori dan model video\n/saldo — Cek saldo kredit\n/topup — Buka pilihan top up (opsional: /topup 50000)\n/riwayat — Riwayat pembuatan video\n/download — Lihat hasil video yang selesai\n/akun — Informasi akun Telegram\n/bantuan atau /help — Panduan bot\n\nPerintah admin tidak ditampilkan kepada pelanggan. Pilih model melalui menu agar input dan harga mengikuti pengaturan admin. Jangan pernah berikan password, OTP, atau PIN kepada siapa pun.", menuKeyboard);
+      return renderMenu(chatId, messageId, "❓ <b>BANTUAN BOT RENNN</b>\n\n/start — Aktivasi / buka bot\n/menu — Tampilkan menu utama\n/generate — Pilih kategori dan model video\n/saldo — Cek saldo kredit\n/topup — Buka pilihan top up (opsional: /topup 50000)\n/akun — Informasi akun Telegram\n/bantuan atau /help — Panduan bot\n\nPerintah admin tidak ditampilkan kepada pelanggan. Pilih model melalui menu agar input dan harga mengikuti pengaturan admin. Jangan pernah berikan password, OTP, atau PIN kepada siapa pun.", menuKeyboard);
   }
 }
 
