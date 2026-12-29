@@ -186,7 +186,8 @@ const APPROVED_VIDEO_MODEL_IDS = new Set([
   "happywan_ref_480p_45s",
   "happywan_480p_25s",
   "sd26_720p_30s",
-  "upscale_video"
+  "upscale_video",
+  "motion_control_std"
 ]);
 
 let videoCatalogCache: { expiresAt: number; rows: Array<{ id: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }> } | null = null;
