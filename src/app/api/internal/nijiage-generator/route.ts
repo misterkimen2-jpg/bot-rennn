@@ -269,7 +269,8 @@ async function submit(body: any) {
   const promptMax = modelId === "kling-v4.5-preview-line-t1080" ? 5000 : Number(model.config?.prompt_max_chars || 0);
   if (!prompt) throw new Error("Prompt wajib diisi.");
   if (promptMax > 0 && Array.from(prompt).length > promptMax) throw new Error("Prompt wajib diisi dan maksimal " + promptMax.toLocaleString("id-ID") + " karakter.");
-  const isKling45 = modelId === "kling-v4.5-preview-line-t1080";\n  const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
+  const isKling45 = modelId === "kling-v4.5-preview-line-t1080";
+  const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
   const rawVideos = Array.isArray(payload.video_urls) ? payload.video_urls : payload.video_url ? [payload.video_url] : [];
   const rawAudios = Array.isArray(payload.audio_urls) ? payload.audio_urls : payload.audio_url ? [payload.audio_url] : [];
   const isPrivateRef = (value: any) => typeof value === "string" && value.startsWith("syln:references/");
@@ -290,7 +291,6 @@ async function submit(body: any) {
   if (lastFrame && model.config?.last_frame_alone === false && !firstFrame) throw new Error("Frame Akhir memerlukan Frame Awal terlebih dahulu.");
   for (const ref of [firstFrame,lastFrame]) if (ref && !isPrivateRef(ref)) throw new Error("Frame harus tersimpan di SYLN.");
   const inputs = Array.isArray(model.config?.inputs) ? model.config.inputs : [];
-  const isKling45 = modelId === "kling-v4.5-preview-line-t1080";
   const limits = {
     image: isKling45 ? 10 : Number(inputs.find((x: any) => x.type === "image")?.max_items || 0),
     video: Number(inputs.find((x: any) => x.type === "video")?.max_items || 0),
