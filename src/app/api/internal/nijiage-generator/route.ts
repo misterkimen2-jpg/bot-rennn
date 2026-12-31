@@ -293,6 +293,14 @@ const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : paylo
     video: Number(inputs.find((x: any) => x.type === "video")?.max_items || 0),
     audio: Number(inputs.find((x: any) => x.type === "audio")?.max_items || 0)
   };
+  const minimums = {
+    image: Math.max(Number(inputs.find((x: any) => x.type === "image")?.min_items || 0), inputs.find((x: any) => x.type === "image")?.required === true ? 1 : 0),
+    video: Math.max(Number(inputs.find((x: any) => x.type === "video")?.min_items || 0), inputs.find((x: any) => x.type === "video")?.required === true ? 1 : 0),
+    audio: Math.max(Number(inputs.find((x: any) => x.type === "audio")?.min_items || 0), inputs.find((x: any) => x.type === "audio")?.required === true ? 1 : 0)
+  };
+  if (images.length < minimums.image || videos.length < minimums.video || audios.length < minimums.audio) {
+    throw new Error("Jumlah minimal media referensi belum terpenuhi sesuai spesifikasi model.");
+  }
   if (images.length && !limits.image || videos.length && !limits.video || audios.length && !limits.audio) {
     throw new Error("Model ini tidak mendukung salah satu jenis media referensi yang dikirim.");
   }
