@@ -383,7 +383,8 @@ const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : paylo
     if (duration > 0) output.duration = duration;
     const allowedRatios = Array.isArray(modelOutput.aspect_ratios) ? modelOutput.aspect_ratios.map(String) : [];
     const requestedRatio = String(payload.aspect_ratio || payload.ratio || "");
-    if (allowedRatios.length && requestedRatio) {
+    if (allowedRatios.length) {
+      if (!requestedRatio) throw new Error("Pilih rasio video sesuai opsi model.");
       if (!allowedRatios.includes(requestedRatio)) throw new Error("Rasio video tidak didukung model.");
       output.aspect_ratio = requestedRatio;
     }
