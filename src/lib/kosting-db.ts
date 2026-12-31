@@ -206,7 +206,7 @@ class QueryBuilder implements PromiseLike<DbResult> {
   ): Promise<TResult1 | TResult2> { return this.execute().then(onfulfilled, onrejected); }
 }
 export function createClient(_url?: string, _key?: string, _options?: any) {
-  const serviceMode = Boolean(_key && _key === process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const serviceMode = Boolean(_key && _key === process.env.BOT_RENNN_SERVICE_SECRET);
   let currentUserId: string | null = null;
   return {
     setUserId(userId: string) { currentUserId = userId; },
