@@ -930,7 +930,10 @@ async function wzUpload(fileId:string,uid:number,kind:string,provider:string){
 }
 function wzBuildPayload(model:string,d:any){
  const payload:any={...d};
- delete payload.video_total;\n delete payload.next_image_role;\n delete payload.last_media_kind;\n delete payload.prompt_file_name;
+ delete payload.video_total;
+ delete payload.next_image_role;
+ delete payload.last_media_kind;
+ delete payload.prompt_file_name;
  if(model==="motion_control_std"){payload.image_url=d.image_url;payload.video_url=d.video_url;delete payload.image_urls;delete payload.video_urls;}
  if(model==="happywan_480p_25s"){payload.image_url=Array.isArray(d.image_urls)?d.image_urls[0]:d.image_urls;delete payload.image_urls;}
  if(model==="upscale_video"){payload.video_url=d.video_url;delete payload.video_urls;}
@@ -940,7 +943,7 @@ function wzBuildPayload(model:string,d:any){
 }
 function wzPreviewParams(payload:any){
  return Object.entries(payload).filter(([key])=>key!=="prompt").map(([key,value])=>{
-  if(["image_url","video_url","image_urls","video_urls"].includes(key)){
+  if(["image_url","video_url","audio_url","image_urls","video_urls","audio_urls"].includes(key)){
    const count=Array.isArray(value)?value.length:(value?1:0);
    return key+": "+count+" media reference";
   }
