@@ -270,19 +270,45 @@ async function submit(body: any) {
   if (!prompt) throw new Error("Prompt wajib diisi.");
   if (promptMax > 0 && Array.from(prompt).length > promptMax) throw new Error("Prompt wajib diisi dan maksimal " + promptMax.toLocaleString("id-ID") + " karakter.");
   const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
-  const images = rawImages.filter((x: any) => typeof x === "string" && x.startsWith("syln:"));
-  if (rawImages.length !== images.length) throw new Error("Semua referensi foto harus tersimpan di penyimpanan privat.");
+  const rawVideos = Array.isArray(payload.video_urls) ? payload.video_urls : payload.video_url ? [payload.video_url] : [];
+  const rawAudios = Array.isArray(payload.audio_urls) ? payload.audio_urls : payload.audio_url ? [payload.audio_url] : [];
+  const isPrivateRef = (value: any) => typeof value === "string" && value.startsWith("syln:references/");
+  const images = rawImages.filter(isPrivateRef);
+  const videos = rawVideos.filter(isPrivateRef);
+  const audios = rawAudios.filter(isPrivateRef);
+  if (rawImages.length !== images.length || rawVideos.length !== videos.length || rawAudios.length !== audios.length) {
+    throw new Error("Semua referensi foto, video, dan audio harus tersimpan di SYLN.");
+  }
   const firstFrame = payload.first_frame_url == null ? null : String(payload.first_frame_url);
   const lastFrame = payload.last_frame_url == null ? null : String(payload.last_frame_url);
   const supportsFrames = model.config?.supports_first_last_frames === true;
   if ((firstFrame || lastFrame) && !supportsFrames) throw new Error("Model ini tidak mendukung frame awal/akhir.");
-  for (const ref of [firstFrame,lastFrame]) if (ref && (!ref.startsWith("syln:references/"))) throw new Error("Frame harus tersimpan di penyimpanan privat.");
-  const imageInput = (Array.isArray(model.config?.inputs) ? model.config.inputs : []).find((input: any) => input.type === "image" || input.name === "reference_images" || input.name === "reference_media");
-  const maxImages = Number(imageInput?.max_items || 0);
-  if (maxImages > 0 && images.length > maxImages) throw new Error("Jumlah foto referensi melebihi batas model (" + maxImages + ").");
-  const inputRefs = [...images, ...(firstFrame ? [firstFrame] : []), ...(lastFrame ? [lastFrame] : [])];
+  for (const ref of [firstFrame,lastFrame]) if (ref && !isPrivateRef(ref)) throw new Error("Frame harus tersimpan di SYLN.");
+  const inputs = Array.isArray(model.config?.inputs) ? model.config.inputs : [];
+  const limits = {
+    image: Number(inputs.find((x: any) => x.type === "image")?.max_items || 0),
+    video: Number(inputs.find((x: any) => x.type === "video")?.max_items || 0),
+    audio: Number(inputs.find((x: any) => x.type === "audio")?.max_items || 0)
+  };
+  if (images.length && !limits.image || videos.length && !limits.video || audios.length && !limits.audio) {
+    throw new Error("Model ini tidak mendukung salah satu jenis media referensi yang dikirim.");
+  }
+  if (limits.image > 0 && images.length > limits.image) throw new Error("Jumlah foto referensi melebihi batas model (" + limits.image + ").");
+  if (limits.video > 0 && videos.length > limits.video) throw new Error("Jumlah video referensi melebihi batas model (" + limits.video + ").");
+  if (limits.audio > 0 && audios.length > limits.audio) throw new Error("Jumlah audio referensi melebihi batas model (" + limits.audio + ").");
+  const durationForLimit = Number(payload.duration || 0);
+  const imageLimitByDuration = model.config?.image_limits_by_duration || {};
+  const durationImageLimit = Number(imageLimitByDuration[String(durationForLimit)] || 0);
+  if (durationImageLimit > 0 && images.length > durationImageLimit) throw new Error("Untuk durasi " + durationForLimit + " detik, maksimal foto referensi adalah " + durationImageLimit + ".");
+  const videoAudioLimit = Number(model.config?.max_video_audio_items || 0);
+  if (videoAudioLimit > 0 && videos.length + audios.length > videoAudioLimit) throw new Error("Jumlah gabungan video dan audio referensi maksimal " + videoAudioLimit + ".");
+  const totalMediaLimit = Number(model.config?.max_total_media || 0);
+  if (totalMediaLimit > 0 && images.length + videos.length + audios.length > totalMediaLimit) throw new Error("Jumlah seluruh media referensi maksimal " + totalMediaLimit + ".");
+  const inputRefs = [...images, ...videos, ...audios, ...(firstFrame ? [firstFrame] : []), ...(lastFrame ? [lastFrame] : [])];
   const media = await Promise.all([
     ...images.map(async (reference: string) => ({ role: "reference_image", url: await signedSylnUrl(reference) })),
+    ...videos.map(async (reference: string) => ({ role: "reference_video", url: await signedSylnUrl(reference) })),
+    ...audios.map(async (reference: string) => ({ role: "reference_audio", url: await signedSylnUrl(reference) })),
     ...(firstFrame ? [signedSylnUrl(firstFrame).then(url => ({ role: "first_frame", url }))] : []),
     ...(lastFrame ? [signedSylnUrl(lastFrame).then(url => ({ role: "last_frame", url }))] : [])
   ]);
@@ -357,7 +383,7 @@ async function submit(body: any) {
       output.aspect_ratio = requestedRatio;
     }
     console.log("[NIJIAGE_SUBMIT_INPUT]", JSON.stringify({
-      model: modelId, media_count: media.length, media_roles: media.map((item: any) => item.role), image_count: images.length, first_frame: Boolean(firstFrame), last_frame: Boolean(lastFrame),
+      model: modelId, media_count: media.length, media_roles: media.map((item: any) => item.role), image_count: images.length, video_count: videos.length, audio_count: audios.length, first_frame: Boolean(firstFrame), last_frame: Boolean(lastFrame),
       prompt_chars: Array.from(prompt).length, resolution: output.resolution || null,
       duration: output.duration || null, aspect_ratio: output.aspect_ratio || null
     }));
