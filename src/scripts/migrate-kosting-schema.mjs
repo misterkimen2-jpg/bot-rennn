@@ -144,7 +144,8 @@ try {
         for (const child of Object.values(value)) if (child && typeof child === "object") visit(child, depth + 1);
       };
       visit(body);
-      console.log("[NIJIAGE_SELECTED_MODEL_SPECS]", JSON.stringify({ http_status: response.status, top_level_keys: Object.keys(body || {}), matched: found.length }));\n      for (const item of found) console.log("[NIJIAGE_MODEL_SPEC]", JSON.stringify({ id: item.id || item.model || item.model_id || item.model_key || item.key, name: item.name, spec: item.spec, input: item.input, schema: item.schema }));
+      console.log("[NIJIAGE_SELECTED_MODEL_SPECS]", JSON.stringify({ http_status: response.status, top_level_keys: Object.keys(body || {}), matched: found.length }));
+      for (const item of found) console.log("[NIJIAGE_MODEL_SPEC]", JSON.stringify({ id: item.id || item.model || item.model_id || item.model_key || item.key, name: item.name, spec: item.spec, input: item.input, schema: item.schema }));
     } catch (error) {
       console.error("[NIJIAGE_SELECTED_MODEL_SPECS_FAILED]", String(error).slice(0, 250));
     }
