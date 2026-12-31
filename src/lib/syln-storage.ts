@@ -45,13 +45,23 @@ export async function storeTelegramReference(fileId: string, kind: "image" | "vi
   if (!fileResponse.ok || !fileResponse.body) throw new Error("Unduhan media referensi dari Telegram gagal.");
   const declared = Number(fileResponse.headers.get("content-length") || 0);
   if (declared > 20 * 1024 * 1024) { await fileResponse.body.cancel(); throw new Error("Ukuran media referensi maksimal 20 MB."); }
-  const contentType = (fileResponse.headers.get("content-type") || (kind === "image" ? "image/jpeg" : "video/mp4")).split(";")[0].trim().toLowerCase();
+  // Telegram can return application/octet-stream for valid image files; inspect bytes.
+  const bytes = Buffer.from(await fileResponse.arrayBuffer());
+  if (bytes.byteLength <= 0 || bytes.byteLength > 20 * 1024 * 1024) throw new Error("Ukuran media referensi maksimal 20 MB.");
+  let contentType = (fileResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (kind === "image") {
+    const jpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const png = bytes.length >= 8 && bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+    const webp = bytes.length >= 12 && bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WEBP";
+    contentType = jpeg ? "image/jpeg" : png ? "image/png" : webp ? "image/webp" : "";
+  } else if (!contentType.startsWith("video/") && /\.(mp4|mov|webm)$/i.test(path)) {
+    contentType = /\.webm$/i.test(path) ? "video/webm" : /\.mov$/i.test(path) ? "video/quicktime" : "video/mp4";
+  }
   if (kind === "image" ? !contentType.startsWith("image/") : !contentType.startsWith("video/")) {
-    await fileResponse.body.cancel();
-    throw new Error("Format media referensi tidak sesuai.");
+    throw new Error("Format media referensi tidak sesuai. Gunakan foto JPG, PNG, atau WEBP.");
   }
   const key = "references/" + ownerId + "/" + new Date().toISOString().slice(0, 10) + "/" + crypto.randomUUID();
-  const body = Readable.fromWeb(fileResponse.body as any);
+  const body = Readable.from(bytes);
   try {
     const upload = new Upload({
       client,
