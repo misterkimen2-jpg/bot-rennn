@@ -4,11 +4,11 @@ import { createClient } from "@/lib/kosting-db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const SERVICE = process.env.BOT_RENNN_SERVICE_SECRET || "";
 const WEBHOOK_SECRET = process.env.CASAKU_WEBHOOK_SECRET || "";
 const TG = process.env.TELEGRAM_BOT_TOKEN || "";
 const KAZAMA_WEBHOOK_URL = "https://kazamaai.my.id/api/casaku/webhook";
-const db = createClient(process.env.SUPABASE_URL || "", SERVICE);
+const db = createClient(undefined, SERVICE);
 
 function hex(bytes: Uint8Array) {
   return Array.from(bytes).map(b => b.toString(16).padStart(2,"0")).join("");
