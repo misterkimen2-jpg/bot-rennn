@@ -11,7 +11,8 @@ const SELECTED = [
   { id: "muye-happywan-720p", label: "HappyWan 45s 720p", price: 11500, cost: 5538, category: "HappyWan", duration: 45, resolution: "720p" },
   { id: "muye-seedance-2.6-flash-1080p", label: "Seedance 2.6 Flash 1080p", price: 12500, cost: 6368, category: "Seedance 2.6 Flash", duration: 30, resolution: "1080p" },
   { id: "muye-seedance-2.6-1080p", label: "Seedance 2.6 1080p", price: 13000, cost: 6922, category: "Seedance 2.6", duration: 30, resolution: "1080p" },
-  { id: "seedance-2.5-line-e", label: "Seedance 2.5 E 720p", price: 15500, cost: 9691, category: "Seedance 2.5 E", duration: 5, resolution: "720p" }
+  { id: "seedance-2.5-line-e", label: "Seedance 2.5 E 720p", price: 15500, cost: 9691, category: "Seedance 2.5 E", duration: 5, resolution: "720p" },
+  { id: "kling-v4.5-preview-line-t1080", label: "Kling 4.5 Preview 1080p", price: 0, cost: null, category: "Kling 4.5", duration: "provider_default", resolution: "1080p" }
 ];
 
 export async function POST(request: NextRequest) {
@@ -38,7 +39,8 @@ export async function POST(request: NextRequest) {
     }
     const catalog = Array.isArray(payload) ? payload :
       [payload?.data, payload?.models, payload?.result, payload?.items].find(Array.isArray) || [];
-    const available = new Set(catalog.map((x: any) => String(typeof x === "string" ? x : x?.id || x?.model || x?.model_id || "")));
+    const catalogById = new Map(catalog.map((x: any) => [String(typeof x === "string" ? x : x?.id || x?.model || x?.model_id || ""), x]));
+    const available = new Set(catalogById.keys());
     const missing = SELECTED.filter(x => !available.has(x.id));
     if (missing.length) {
       return Response.json({ ok: false, error: "ID model pilihan tidak ditemukan di katalog Nijiage: " + missing.map(x => x.id).join(", "), missing }, { status: 409 });
@@ -55,7 +57,9 @@ export async function POST(request: NextRequest) {
         inputs: [{ name: "prompt", type: "text", required: true }, { name: "reference_media", type: "media", required: false }],
         output: { resolution: x.resolution, duration: x.duration },
         provider_cost_idr: x.cost,
-        gross_margin_idr: x.price - x.cost,
+        gross_margin_idr: x.cost === null || !x.price ? null : x.price - x.cost,
+        provider_catalog_pricing: (catalogById.get(x.id) as any)?.pricing || (catalogById.get(x.id) as any)?.price || null,
+        pricing_status: x.price > 0 && x.cost !== null ? "configured" : "pending_admin_price_and_cost",
         currency: "IDR",
         catalog_source: "nijiage",
         integration: "nijiage",
@@ -68,8 +72,8 @@ export async function POST(request: NextRequest) {
     return Response.json({
       ok: true, provider: "Nijiage", synced_count: rows.length,
       enabled_count: 0, status: "synced_inactive",
-      models: rows.map(x => ({ model: x.model, label: x.label, provider_cost_idr: x.config.provider_cost_idr, sale_price_idr: x.credits_per_generation, gross_margin_idr: x.config.gross_margin_idr, enabled: x.enabled })),
-      note: "Lima model dan rincian biaya/harga berhasil disinkronkan ke PostgreSQL. Model tetap nonaktif agar tidak menerima order sebelum pipeline generate Nijiage dan pengiriman Telegram diuji."
+      models: rows.map(x => ({ model: x.model, label: x.label, provider_cost_idr: x.config.provider_cost_idr, sale_price_idr: x.credits_per_generation, gross_margin_idr: x.config.gross_margin_idr, pricing_status: x.config.pricing_status, enabled: x.enabled })),
+      note: "Enam model disinkronkan ke PostgreSQL. Lima model mempertahankan harga yang sudah ditetapkan; Kling 4.5 Preview ditambahkan nonaktif dengan harga Rp0 sementara karena biaya provider dan harga jualnya belum dikonfirmasi. Semua model tetap nonaktif sampai alur generate dan pengiriman Telegram diuji."
     });
   } catch (error: any) {
     return Response.json({ ok: false, error: error?.name === "TimeoutError" ? "API Nijiage tidak merespons dalam 25 detik." : "Sinkronisasi Nijiage gagal menghubungi API." }, { status: 502 });
