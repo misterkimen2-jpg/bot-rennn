@@ -945,6 +945,7 @@ function wzBuildPayload(model:string,d:any){
  delete payload.next_image_role;
  delete payload.last_media_kind;
  delete payload.prompt_file_name;
+ delete payload.selected_media_kind;
  if(model==="motion_control_std"){payload.image_url=d.image_url;payload.video_url=d.video_url;delete payload.image_urls;delete payload.video_urls;}
  if(model==="happywan_480p_25s"){payload.image_url=Array.isArray(d.image_urls)?d.image_urls[0]:d.image_urls;delete payload.image_urls;}
  if(model==="upscale_video"){payload.video_url=d.video_url;delete payload.video_urls;}
