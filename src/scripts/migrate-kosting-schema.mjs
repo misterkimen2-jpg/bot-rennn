@@ -115,6 +115,19 @@ try {
   await client.query("COMMIT");
   console.log("[kosting-schema] PosBot Motion Control catalog verified");
 
+  // Register all six selected Nijiage models in Kosting PostgreSQL.
+  // New rows are enabled; existing admin activation flags and sale prices are preserved.
+  const nijiageCatalogSql = await readFile(join(process.cwd(), "db/migrations/007_nijiage_catalog.sql"), "utf8");
+  await client.query("BEGIN");
+  await client.query(nijiageCatalogSql);
+  await client.query("COMMIT");
+  const nijiageCheck = await client.query(
+    "SELECT model, enabled, credits_per_generation FROM public.generation_pricing WHERE provider='nijiage' AND model = ANY($1::text[]) ORDER BY model",
+    [["minimax-h3-线路5","muye-happywan-720p","muye-seedance-2.6-flash-1080p","muye-seedance-2.6-1080p","seedance-2.5-line-e","kling-v4.5-preview-line-t1080"]]
+  );
+  if (nijiageCheck.rowCount !== 6) throw new Error("[kosting-schema] Nijiage catalog verification failed: expected 6 models, found " + nijiageCheck.rowCount);
+  console.log("[kosting-schema] Nijiage catalog verified:", nijiageCheck.rows.map((row) => row.model + (row.enabled ? " (enabled)" : " (disabled)")).join(", "));
+
   const verify = await client.query(
     "SELECT count(*)::int AS table_count FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])",
     [requiredTables]
