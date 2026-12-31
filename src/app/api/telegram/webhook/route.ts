@@ -1036,6 +1036,8 @@ async function wzMedia(m:any,s:any){
    if(s.step!=="images")return send(m.chat.id,"Kirim referensi pada langkah media model ini.",wzCancel);
    const input=(s.state?.config?.inputs||[]).find((x:any)=>x.type===kind);
    if(!input)return send(m.chat.id,"Model ini tidak mendukung jenis referensi tersebut.",wzCancel);
+   const videoAudioDurations=s.state?.config?.video_audio_duration_options;
+   if((kind==="video"||kind==="audio")&&Array.isArray(videoAudioDurations)&&!videoAudioDurations.includes(Number(d.duration)))return send(m.chat.id,"Referensi video/audio hanya didukung pada durasi "+videoAudioDurations.join(", ")+" detik untuk model ini.",wzCancel);
    const list=kind==="image"?d.image_urls:kind==="video"?d.video_urls:d.audio_urls;
    const configuredMax=Number(input.max_items||0);
    let max=configuredMax;
