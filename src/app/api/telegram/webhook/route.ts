@@ -992,10 +992,15 @@ async function wzSummary(chat:number,from:any,s:any){
 async function wzNext(chat:number,from:any,s:any,step:string){s.step=step;await wzPut(Number(from.id),chat,s.user_id,s.model_id,step,s.state);let kb:any=wzCancel;if(["images","videos","wanmedia"].includes(step))kb={inline_keyboard:[[{text:step==="videos"?"Lewati Video":"✅ Selesai Kirim",callback_data:step==="videos"?"wz_skip":"wz_done"},{text:"🗑️ Hapus Terakhir",callback_data:"wz_remove"}],[{text:"✖️ Batal",callback_data:"wz_cancel"},{text:"⬅️ Kembali",callback_data:"wz_back"}]]};if(step==="scale")kb={inline_keyboard:[[{text:"2x",callback_data:"wz_scale_2x"},{text:"4x",callback_data:"wz_scale_4x"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]};if(step==="fps")kb={inline_keyboard:[[{text:"60 FPS",callback_data:"wz_fps_60"},{text:"30 FPS",callback_data:"wz_fps_30"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]};if(step==="ratio")kb={inline_keyboard:[[{text:"9:16",callback_data:"wz_ratio_9:16"},{text:"16:9",callback_data:"wz_ratio_16:9"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]};return send(chat,wzText(s),kb);}
 async function wzMedia(m:any,s:any){
  const d=s.state.data;let kind="",fid="",dur=0;
- if(m.photo?.length){kind="image";fid=m.photo[m.photo.length-1].file_id;}
- else if(m.video){kind="video";fid=m.video.file_id;dur=Number(m.video.duration||0);}
- else if(m.document&&String(m.document.mime_type||"").startsWith("video/"))return send(m.chat.id,"❌ Kirim video sebagai Video Telegram, bukan Dokumen, agar durasinya bisa diperiksa.",wzCancel);
- if(!kind)return send(m.chat.id,"❌ Format media tidak sesuai.\n"+wzText(s),wzCancel);
+ const photoArray=Array.isArray(m.photo)?m.photo:[];
+ const docMime=String(m.document?.mime_type||"").toLowerCase().split(";")[0].trim();
+ const docName=String(m.document?.file_name||"").toLowerCase();
+ const documentIsImage=docMime.startsWith("image/")||(!docMime||docMime==="application/octet-stream")&&/\.(jpe?g|png|webp)$/i.test(docName);
+ if(photoArray.length){kind="image";fid=String(photoArray[photoArray.length-1]?.file_id||"");}
+ else if(m.video?.file_id){kind="video";fid=String(m.video.file_id);dur=Number(m.video.duration||0);}
+ else if(m.document?.file_id&&documentIsImage){kind="image";fid=String(m.document.file_id);}
+ else if(m.document&&docMime.startsWith("video/"))return send(m.chat.id,"❌ Kirim video sebagai Video Telegram, bukan Dokumen, agar durasinya bisa diperiksa.",wzCancel);
+ if(!kind||!fid)return send(m.chat.id,"❌ Format media tidak dikenali. Kirim foto sebagai Foto Telegram atau dokumen JPG/PNG/WEBP.\n"+wzText(s),wzCancel);
  if(kind==="video"&&dur>30)return send(m.chat.id,"❌ Video maksimal 30 detik.",wzCancel);
  const im=["character","images","wanmedia"].includes(s.step),vi=["motion","video","videos","wanmedia"].includes(s.step);
  if((kind==="image"&&!im)||(kind==="video"&&!vi))return send(m.chat.id,"❌ Jenis media tidak sesuai langkah ini.\n"+wzText(s),wzCancel);
@@ -1008,19 +1013,21 @@ async function wzMedia(m:any,s:any){
  }
  try{
    const acceptedStep=s.step;
-   console.log("[WZ_MEDIA] accepted_by_wizard",JSON.stringify({kind,step:acceptedStep,model:s.model_id}));
+   console.log("[WZ_MEDIA] upload_started",JSON.stringify({kind,step:acceptedStep,model:s.model_id,telegram_type:photoArray.length?"photo":m.document?"document":m.video?"video":"unknown"}));
    const mediaUrl=await wzUpload(fid,Number(m.from.id),kind,String(s.state?.provider||"posbot"));
    if(kind==="image"){d.image_urls.push(mediaUrl);if(acceptedStep==="character")d.image_url=mediaUrl;}
    else{d.video_urls.push(mediaUrl);if(acceptedStep==="motion"||acceptedStep==="video")d.video_url=mediaUrl;if(acceptedStep==="wanmedia")d.video_total=(d.video_total||0)+dur;}
    s.state.data=d;
    await wzPut(Number(m.from.id),m.chat.id,s.user_id,s.model_id,acceptedStep,s.state);
    console.log("[WZ_MEDIA] session_saved",JSON.stringify({kind,step:acceptedStep,model:s.model_id,images:d.image_urls.length,videos:d.video_urls.length}));
-   // Motion Control requires a character photo first, then a motion-reference video.
    if(acceptedStep==="character"&&kind==="image")return wzNext(m.chat.id,m.from,s,"motion");
-   // Once the motion video is received, proceed directly to the confirmation summary.
    if(acceptedStep==="motion"&&kind==="video")return wzSummary(m.chat.id,m.from,{...s,step:"summary"});
-   return send(m.chat.id,"✅ Media diterima.\n"+wzText(s),["images","videos","wanmedia"].includes(acceptedStep)?{inline_keyboard:[[{text:"Selesai / Lanjut",callback_data:"wz_done"},{text:"Hapus Terakhir",callback_data:"wz_remove"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]}:wzCancel);
- }catch(e){return send(m.chat.id,"❌ "+wzEsc(String(e).slice(0,250)),wzCancel);}
+   const acceptedLabel=kind==="image"?"📸 Foto referensi berhasil disimpan.":"📥 Video referensi berhasil disimpan.";
+   return send(m.chat.id,acceptedLabel+"\n"+wzText(s),["images","videos","wanmedia"].includes(acceptedStep)?{inline_keyboard:[[{text:"Selesai / Lanjut",callback_data:"wz_done"},{text:"Hapus Terakhir",callback_data:"wz_remove"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]}:wzCancel);
+ }catch(e){
+   console.error("[WZ_MEDIA_UPLOAD_FAILED]",JSON.stringify({kind,step:s.step,model:s.model_id,error:String(e).slice(0,300)}));
+   return send(m.chat.id,"❌ Foto/media belum berhasil disimpan. "+wzEsc(String(e).slice(0,220))+"\nSilakan kirim ulang.",wzCancel);
+ }
 }
 async function readTelegramTxtDocument(document:any):Promise<string>{
   const fileName=String(document?.file_name||"");
@@ -1311,8 +1318,7 @@ async function processTelegramWebhook(req: Request, parsedUpdate?: any) {
                     await send(m.chat.id, "❌ " + wzEsc(customerSafeError(fileError)) + "\\nKirim file .txt UTF-8 maksimal 1 MB saat langkah prompt.", wzCancel);
                   }
                 } else {
-                  if (m.photo?.length) await send(m.chat.id, "📸 Foto diterima, lanjut...");
-                  else await send(m.chat.id, "📥 Media diterima, lanjut...");
+                  // The wizard confirms receipt only after validation and storage succeed.
                   await wzMedia(m, session);
                 }
               }
