@@ -125,6 +125,30 @@ try {
   await client.query("BEGIN");
   await client.query(nijiageSpecsSql);
   await client.query("COMMIT");
+  // Temporary read-only schema audit: fetch official model metadata without submitting a paid job.
+  if (process.env.NIJIAGE_API_KEY) {
+    try {
+      const response = await fetch("https://api.nijiage.com/v1/videos/models", {
+        headers: { Authorization: "Bearer " + process.env.NIJIAGE_API_KEY, Accept: "application/json" },
+        signal: AbortSignal.timeout(20000)
+      });
+      const body = await response.json();
+      const targetIds = new Set(["minimax-h3-线路5","muye-happywan-720p","muye-seedance-2.6-flash-1080p","muye-seedance-2.6-1080p","seedance-2.5-line-e","kling-v4.5-preview-line-t1080","kling-v4.5按次","kling-v4.5-preview"]);
+      const found = [];
+      const visit = (value, depth = 0) => {
+        if (depth > 8 || value == null) return;
+        if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
+        if (typeof value !== "object") return;
+        const id = String(value.id || value.model || value.model_id || value.model_key || value.key || "");
+        if (targetIds.has(id)) found.push(value);
+        for (const child of Object.values(value)) if (child && typeof child === "object") visit(child, depth + 1);
+      };
+      visit(body);
+      console.log("[NIJIAGE_SELECTED_MODEL_SPECS]", JSON.stringify({ http_status: response.status, top_level_keys: Object.keys(body || {}), models: found }));
+    } catch (error) {
+      console.error("[NIJIAGE_SELECTED_MODEL_SPECS_FAILED]", String(error).slice(0, 250));
+    }
+  }
   const nijiageCheck = await client.query(
     "SELECT model, enabled, credits_per_generation FROM public.generation_pricing WHERE provider='nijiage' AND model = ANY($1::text[]) ORDER BY model",
     [["minimax-h3-线路5","muye-happywan-720p","muye-seedance-2.6-flash-1080p","muye-seedance-2.6-1080p","seedance-2.5-line-e","kling-v4.5-preview-line-t1080"]]
