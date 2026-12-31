@@ -319,11 +319,35 @@ async function submit(body: any) {
       if (ledgerError) throw ledgerError;
     }
     const output: any = { model: modelId, prompt, media };
-    const resolution = model.config?.output?.resolution;
-    const duration = model.config?.output?.duration;
+    const modelOutput = model.config?.output || {};
+    const resolution = modelOutput.resolution;
+    const configuredDuration = modelOutput.duration;
+    const durationRange = String(configuredDuration || "").match(/^(\d+)\s*[-–]\s*(\d+)s$/i);
+    let duration = 0;
+    if (durationRange) {
+      const requestedDuration = Number(payload.duration);
+      const min = Number(durationRange[1]);
+      const max = Number(durationRange[2]);
+      if (!Number.isInteger(requestedDuration) || requestedDuration < min || requestedDuration > max) {
+        throw new Error("Pilih durasi " + min + "–" + max + " detik sesuai model.");
+      }
+      duration = requestedDuration;
+    } else if (Number.isFinite(Number(configuredDuration)) && Number(configuredDuration) > 0) {
+      duration = Number(configuredDuration);
+    }
     if (resolution && resolution !== "provider_default") output.resolution = resolution;
-    if (Number.isFinite(Number(duration)) && Number(duration) > 0) output.duration = Number(duration);
-    if (payload.aspect_ratio || payload.ratio) output.aspect_ratio = payload.aspect_ratio || payload.ratio;
+    if (duration > 0) output.duration = duration;
+    const allowedRatios = Array.isArray(modelOutput.aspect_ratios) ? modelOutput.aspect_ratios.map(String) : [];
+    const requestedRatio = String(payload.aspect_ratio || payload.ratio || "");
+    if (allowedRatios.length && requestedRatio) {
+      if (!allowedRatios.includes(requestedRatio)) throw new Error("Rasio video tidak didukung model.");
+      output.aspect_ratio = requestedRatio;
+    }
+    console.log("[NIJIAGE_SUBMIT_INPUT]", JSON.stringify({
+      model: modelId, media_count: media.length, media_roles: media.map((item: any) => item.role),
+      prompt_chars: Array.from(prompt).length, resolution: output.resolution || null,
+      duration: output.duration || null, aspect_ratio: output.aspect_ratio || null
+    }));
     const submitted: any = await nijiage("/videos", {
       method: "POST",
       headers: { "Idempotency-Key": String(job.id) },
