@@ -3,7 +3,7 @@ import { getSylnObject, headSylnObject } from "@/lib/syln-storage";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const SERVICE = process.env.BOT_RENNN_SERVICE_SECRET || "";
 function decode(value: string) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
