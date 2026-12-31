@@ -269,7 +269,7 @@ async function submit(body: any) {
   const promptMax = modelId === "kling-v4.5-preview-line-t1080" ? 5000 : Number(model.config?.prompt_max_chars || 0);
   if (!prompt) throw new Error("Prompt wajib diisi.");
   if (promptMax > 0 && Array.from(prompt).length > promptMax) throw new Error("Prompt wajib diisi dan maksimal " + promptMax.toLocaleString("id-ID") + " karakter.");
-  const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
+  const isKling45 = modelId === "kling-v4.5-preview-line-t1080";\n  const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
   const rawVideos = Array.isArray(payload.video_urls) ? payload.video_urls : payload.video_url ? [payload.video_url] : [];
   const rawAudios = Array.isArray(payload.audio_urls) ? payload.audio_urls : payload.audio_url ? [payload.audio_url] : [];
   const isPrivateRef = (value: any) => typeof value === "string" && value.startsWith("syln:references/");
