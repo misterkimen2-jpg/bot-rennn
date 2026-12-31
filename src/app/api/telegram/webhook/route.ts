@@ -1092,6 +1092,7 @@ async function wzMedia(m:any,s:any){
    if(acceptedStep==="character"&&kind==="image")return wzNext(m.chat.id,m.from,s,"motion");
    if(acceptedStep==="motion"&&kind==="video")return wzSummary(m.chat.id,m.from,{...s,step:"summary"});
    const acceptedLabel=kind==="image"?(frameRole==="first_frame"?"🎞️ Frame awal berhasil disimpan.":frameRole==="last_frame"?"🎞️ Frame akhir berhasil disimpan.":"📸 Foto referensi berhasil disimpan."):kind==="video"?"🎞️ Video referensi berhasil disimpan.":"🔊 Audio referensi berhasil disimpan.";
+   if(isNijiage&&acceptedStep==="images"){await send(m.chat.id,acceptedLabel);return wzNext(m.chat.id,m.from,s,"images");}
    return send(m.chat.id,acceptedLabel+"\n"+wzText(s),["images","videos","wanmedia"].includes(acceptedStep)?{inline_keyboard:[[{text:"Selesai / Lanjut",callback_data:"wz_done"},{text:"Hapus Terakhir",callback_data:"wz_remove"}],[{text:"Batal",callback_data:"wz_cancel"},{text:"Kembali",callback_data:"wz_back"}]]}:wzCancel);
  }catch(e){
    console.error("[WZ_MEDIA_UPLOAD_FAILED]",JSON.stringify({kind,step:s.step,model:s.model_id,error:String(e).slice(0,300)}));
