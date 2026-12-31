@@ -6,11 +6,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TG = process.env.TELEGRAM_BOT_TOKEN || "";
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const SERVICE = process.env.BOT_RENNN_SERVICE_SECRET || "";
 const API_KEY = process.env.NIJIAGE_API_KEY || "";
 const BASE = "https://api.nijiage.com/v1";
 const PUBLIC_URL = (process.env.BOT_RENNN_PUBLIC_URL || "https://bot-rennn.kosting.my.id").replace(/\/$/, "");
-const db = createClient(process.env.SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
+const db = createClient(undefined, SERVICE, { auth: { persistSession: false } });
 const EdgeRuntime = { waitUntil: (task: Promise<unknown>) => after(async () => { await task; }) };
 const ALLOWED = new Set([
   "minimax-h3-线路5",
