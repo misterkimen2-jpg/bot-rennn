@@ -266,19 +266,16 @@ async function submit(body: any) {
   if (modelError || !model) throw new Error("Model tidak aktif atau tidak ditemukan.");
   const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
   const prompt = String(payload.prompt || "").trim();
-  const promptMax = modelId === "kling-v4.5-preview-line-t1080" ? 5000 : Number(model.config?.prompt_max_chars || 0);
+  const promptMax = Number(model.config?.prompt_max_chars || 0);
   if (!prompt) throw new Error("Prompt wajib diisi.");
   if (promptMax > 0 && Array.from(prompt).length > promptMax) throw new Error("Prompt wajib diisi dan maksimal " + promptMax.toLocaleString("id-ID") + " karakter.");
-  const isKling45 = modelId === "kling-v4.5-preview-line-t1080";
-  const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
+const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
   const rawVideos = Array.isArray(payload.video_urls) ? payload.video_urls : payload.video_url ? [payload.video_url] : [];
   const rawAudios = Array.isArray(payload.audio_urls) ? payload.audio_urls : payload.audio_url ? [payload.audio_url] : [];
   const isPrivateRef = (value: any) => typeof value === "string" && value.startsWith("syln:references/");
   const images = rawImages.filter(isPrivateRef);
   const videos = rawVideos.filter(isPrivateRef);
   const audios = rawAudios.filter(isPrivateRef);
-  if (isKling45 && images.length < 1) throw new Error("Kling 4.5 Preview memerlukan minimal satu foto referensi yang tersimpan di SYLN.");
-  if (isKling45 && (videos.length || audios.length || payload.first_frame_url || payload.last_frame_url)) throw new Error("Kling 4.5 Preview hanya menerima foto referensi; video, audio, dan frame awal/akhir tidak didukung.");
   if (rawImages.length !== images.length || rawVideos.length !== videos.length || rawAudios.length !== audios.length) {
     throw new Error("Semua referensi foto, video, dan audio harus tersimpan di SYLN.");
   }
@@ -292,7 +289,7 @@ async function submit(body: any) {
   for (const ref of [firstFrame,lastFrame]) if (ref && !isPrivateRef(ref)) throw new Error("Frame harus tersimpan di SYLN.");
   const inputs = Array.isArray(model.config?.inputs) ? model.config.inputs : [];
   const limits = {
-    image: isKling45 ? 10 : Number(inputs.find((x: any) => x.type === "image")?.max_items || 0),
+    image: Number(inputs.find((x: any) => x.type === "image")?.max_items || 0),
     video: Number(inputs.find((x: any) => x.type === "video")?.max_items || 0),
     audio: Number(inputs.find((x: any) => x.type === "audio")?.max_items || 0)
   };
@@ -363,7 +360,7 @@ async function submit(body: any) {
     const output: any = { model: modelId, prompt, media };
     const modelOutput = model.config?.output || {};
     const resolution = modelOutput.resolution;
-    const configuredDuration = isKling45 ? "4-45s" : modelOutput.duration;
+    const configuredDuration = modelOutput.duration;
     const durationRange = String(configuredDuration || "").match(/^(\d+)\s*[-–]\s*(\d+)s$/i);
     const durationOptions = Array.isArray(modelOutput.duration_options) ? modelOutput.duration_options.map(Number) : [];
     let duration = 0;
@@ -384,7 +381,7 @@ async function submit(body: any) {
     }
     if (resolution && resolution !== "provider_default") output.resolution = resolution;
     if (duration > 0) output.duration = duration;
-    const allowedRatios = isKling45 ? ["16:9","9:16"] : Array.isArray(modelOutput.aspect_ratios) ? modelOutput.aspect_ratios.map(String) : [];
+    const allowedRatios = Array.isArray(modelOutput.aspect_ratios) ? modelOutput.aspect_ratios.map(String) : [];
     const requestedRatio = String(payload.aspect_ratio || payload.ratio || "");
     if (allowedRatios.length && requestedRatio) {
       if (!allowedRatios.includes(requestedRatio)) throw new Error("Rasio video tidak didukung model.");
