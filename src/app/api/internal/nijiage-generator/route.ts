@@ -271,8 +271,9 @@ async function submit(body: any) {
   const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
   const images = rawImages.filter((x: any) => typeof x === "string" && x.startsWith("syln:"));
   if (rawImages.length !== images.length) throw new Error("Semua referensi foto harus tersimpan di penyimpanan privat.");
-  const maxImages = modelId === "kling-v4.5-preview-line-t1080" ? 10 : 30;
-  if (images.length > maxImages) throw new Error("Jumlah foto referensi melebihi batas model.");
+  const imageInput = (Array.isArray(model.config?.inputs) ? model.config.inputs : []).find((input: any) => input.type === "image" || input.name === "reference_images" || input.name === "reference_media");
+  const maxImages = Number(imageInput?.max_items || 0);
+  if (maxImages > 0 && images.length > maxImages) throw new Error("Jumlah foto referensi melebihi batas model (" + maxImages + ").");
   const media = await Promise.all(images.map(async (reference: string) => ({
     role: "reference_image",
     url: await signedSylnUrl(reference)
