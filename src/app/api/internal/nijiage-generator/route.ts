@@ -299,6 +299,8 @@ async function submit(body: any) {
   if (limits.image > 0 && images.length > limits.image) throw new Error("Jumlah foto referensi melebihi batas model (" + limits.image + ").");
   if (limits.video > 0 && videos.length > limits.video) throw new Error("Jumlah video referensi melebihi batas model (" + limits.video + ").");
   if (limits.audio > 0 && audios.length > limits.audio) throw new Error("Jumlah audio referensi melebihi batas model (" + limits.audio + ").");
+  const videoAudioDurations = Array.isArray(model.config?.video_audio_duration_options) ? model.config.video_audio_duration_options.map(Number) : [];
+  if ((videos.length || audios.length) && videoAudioDurations.length && !videoAudioDurations.includes(Number(payload.duration))) throw new Error("Referensi video/audio hanya didukung pada durasi " + videoAudioDurations.join(", ") + " detik untuk model ini.");
   const durationForLimit = Number(payload.duration || 0);
   const imageLimitByDuration = model.config?.image_limits_by_duration || {};
   const durationImageLimit = Number(imageLimitByDuration[String(durationForLimit)] || 0);
