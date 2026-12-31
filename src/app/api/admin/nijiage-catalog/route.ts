@@ -12,7 +12,7 @@ const SELECTED = [
   { id: "muye-seedance-2.6-flash-1080p", label: "Seedance 2.6 Flash 1080p", price: 12500, cost: 6368, category: "Seedance 2.6 Flash", duration: 30, resolution: "1080p" },
   { id: "muye-seedance-2.6-1080p", label: "Seedance 2.6 1080p", price: 13000, cost: 6922, category: "Seedance 2.6", duration: 30, resolution: "1080p" },
   { id: "seedance-2.5-line-e", label: "Seedance 2.5 E 720p", price: 15500, cost: 9691, category: "Seedance 2.5 E", duration: 5, resolution: "720p" },
-  { id: "kling-v4.5-preview-line-t1080", label: "Kling 4.5 Preview 1080p", price: 0, cost: null, category: "Kling 4.5", duration: "provider_default", resolution: "1080p" }
+  { id: "kling-v4.5-preview-line-t1080", label: "Kling 4.5 Preview 1080p", price: 11000, cost: 4986, category: "Kling 4.5", duration: "4-45s", resolution: "1080p" }
 ];
 
 export async function POST(request: NextRequest) {
@@ -54,9 +54,11 @@ export async function POST(request: NextRequest) {
       enabled: false,
       config: {
         category: x.category,
-        inputs: [{ name: "prompt", type: "text", required: true }, { name: "reference_media", type: "media", required: false }],
+        inputs: x.id === "kling-v4.5-preview-line-t1080" ? [{ name: "prompt", type: "text", required: true, max_length: 5000 }, { name: "reference_images", type: "image", required: false, max_items: 10 }] : [{ name: "prompt", type: "text", required: true }, { name: "reference_media", type: "media", required: false }],
         output: { resolution: x.resolution, duration: x.duration },
         provider_cost_idr: x.cost,
+        provider_cost_cny: x.id === "kling-v4.5-preview-line-t1080" ? 1.8 : null,
+        exchange_rate_cny_idr: x.id === "kling-v4.5-preview-line-t1080" ? 2770.15 : null,
         gross_margin_idr: x.cost === null || !x.price ? null : x.price - x.cost,
         provider_catalog_pricing: (catalogById.get(x.id) as any)?.pricing || (catalogById.get(x.id) as any)?.price || null,
         pricing_status: x.price > 0 && x.cost !== null ? "configured" : "pending_admin_price_and_cost",
@@ -73,7 +75,7 @@ export async function POST(request: NextRequest) {
       ok: true, provider: "Nijiage", synced_count: rows.length,
       enabled_count: 0, status: "synced_inactive",
       models: rows.map(x => ({ model: x.model, label: x.label, provider_cost_idr: x.config.provider_cost_idr, sale_price_idr: x.credits_per_generation, gross_margin_idr: x.config.gross_margin_idr, pricing_status: x.config.pricing_status, enabled: x.enabled })),
-      note: "Enam model disinkronkan ke PostgreSQL. Lima model mempertahankan harga yang sudah ditetapkan; Kling 4.5 Preview ditambahkan nonaktif dengan harga Rp0 sementara karena biaya provider dan harga jualnya belum dikonfirmasi. Semua model tetap nonaktif sampai alur generate dan pengiriman Telegram diuji."
+      note: "Enam model disinkronkan ke PostgreSQL. Kling 4.5 Preview dihitung dari ¥1,8 dengan kurs acuan Rp2.770,15/CNY (biaya dibulatkan Rp4.986), harga jual Rp11.000 dan margin kotor estimasi Rp6.014. Semua model tetap nonaktif sampai alur generate dan pengiriman Telegram diuji. Semua model tetap nonaktif sampai alur generate dan pengiriman Telegram diuji."
     });
   } catch (error: any) {
     return Response.json({ ok: false, error: error?.name === "TimeoutError" ? "API Nijiage tidak merespons dalam 25 detik." : "Sinkronisasi Nijiage gagal menghubungi API." }, { status: 502 });
