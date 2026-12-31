@@ -266,18 +266,26 @@ async function submit(body: any) {
   if (modelError || !model) throw new Error("Model tidak aktif atau tidak ditemukan.");
   const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
   const prompt = String(payload.prompt || "").trim();
-  const promptMax = Number(model.config?.prompt_max_chars || (modelId === "kling-v4.5-preview-line-t1080" ? 5000 : 14000));
-  if (!prompt || Array.from(prompt).length > promptMax) throw new Error("Prompt wajib diisi dan maksimal " + promptMax.toLocaleString("id-ID") + " karakter.");
+  const promptMax = Number(model.config?.prompt_max_chars || 0);
+  if (!prompt) throw new Error("Prompt wajib diisi.");
+  if (promptMax > 0 && Array.from(prompt).length > promptMax) throw new Error("Prompt wajib diisi dan maksimal " + promptMax.toLocaleString("id-ID") + " karakter.");
   const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : payload.image_url ? [payload.image_url] : [];
   const images = rawImages.filter((x: any) => typeof x === "string" && x.startsWith("syln:"));
   if (rawImages.length !== images.length) throw new Error("Semua referensi foto harus tersimpan di penyimpanan privat.");
+  const firstFrame = payload.first_frame_url == null ? null : String(payload.first_frame_url);
+  const lastFrame = payload.last_frame_url == null ? null : String(payload.last_frame_url);
+  const supportsFrames = model.config?.supports_first_last_frames === true;
+  if ((firstFrame || lastFrame) && !supportsFrames) throw new Error("Model ini tidak mendukung frame awal/akhir.");
+  for (const ref of [firstFrame,lastFrame]) if (ref && (!ref.startsWith("syln:references/"))) throw new Error("Frame harus tersimpan di penyimpanan privat.");
   const imageInput = (Array.isArray(model.config?.inputs) ? model.config.inputs : []).find((input: any) => input.type === "image" || input.name === "reference_images" || input.name === "reference_media");
   const maxImages = Number(imageInput?.max_items || 0);
   if (maxImages > 0 && images.length > maxImages) throw new Error("Jumlah foto referensi melebihi batas model (" + maxImages + ").");
-  const media = await Promise.all(images.map(async (reference: string) => ({
-    role: "reference_image",
-    url: await signedSylnUrl(reference)
-  })));
+  const inputRefs = [...images, ...(firstFrame ? [firstFrame] : []), ...(lastFrame ? [lastFrame] : [])];
+  const media = await Promise.all([
+    ...images.map(async (reference: string) => ({ role: "reference_image", url: await signedSylnUrl(reference) })),
+    ...(firstFrame ? [signedSylnUrl(firstFrame).then(url => ({ role: "first_frame", url }))] : []),
+    ...(lastFrame ? [signedSylnUrl(lastFrame).then(url => ({ role: "last_frame", url }))] : [])
+  ]);
   const price = Number(model.credits_per_generation);
   const cost = Number(model.config?.provider_cost_idr || 0);
   if (!Number.isSafeInteger(price) || price <= 0) throw new Error("Harga jual model tidak valid.");
@@ -305,7 +313,7 @@ async function submit(body: any) {
     const { data, error } = await db.from("generation_jobs").insert({
       user_id: userId, platform: "telegram", provider: "nijiage", model: modelId,
       model_label: String(model.label || modelId), prompt, status: "queued",
-      credits_charged: charged, input_media: images, provider_cost_idr: cost,
+      credits_charged: charged, input_media: inputRefs, provider_cost_idr: cost,
       profit_idr: charged - cost, telegram_chat_id: chatId, idempotency_key: crypto.randomUUID()
     }).select("*").single();
     if (error) throw error;
@@ -323,8 +331,13 @@ async function submit(body: any) {
     const resolution = modelOutput.resolution;
     const configuredDuration = modelOutput.duration;
     const durationRange = String(configuredDuration || "").match(/^(\d+)\s*[-–]\s*(\d+)s$/i);
+    const durationOptions = Array.isArray(modelOutput.duration_options) ? modelOutput.duration_options.map(Number) : [];
     let duration = 0;
-    if (durationRange) {
+    if (durationOptions.length) {
+      const requestedDuration = Number(payload.duration);
+      if (!durationOptions.includes(requestedDuration)) throw new Error("Pilih durasi yang tersedia: " + durationOptions.join(", ") + " detik.");
+      duration = requestedDuration;
+    } else if (durationRange) {
       const requestedDuration = Number(payload.duration);
       const min = Number(durationRange[1]);
       const max = Number(durationRange[2]);
@@ -344,7 +357,7 @@ async function submit(body: any) {
       output.aspect_ratio = requestedRatio;
     }
     console.log("[NIJIAGE_SUBMIT_INPUT]", JSON.stringify({
-      model: modelId, media_count: media.length, media_roles: media.map((item: any) => item.role),
+      model: modelId, media_count: media.length, media_roles: media.map((item: any) => item.role), image_count: images.length, first_frame: Boolean(firstFrame), last_frame: Boolean(lastFrame),
       prompt_chars: Array.from(prompt).length, resolution: output.resolution || null,
       duration: output.duration || null, aspect_ratio: output.aspect_ratio || null
     }));
