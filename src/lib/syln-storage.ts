@@ -29,7 +29,7 @@ export function sylnKey(value: string): string {
   return value.slice(5);
 }
 
-export async function storeTelegramReference(fileId: string, kind: "image" | "video", ownerId: number) {
+export async function storeTelegramReference(fileId: string, kind: "image" | "video" | "audio", ownerId: number) {
   assertSylnConfigured();
   const token = process.env.TELEGRAM_BOT_TOKEN || "";
   if (!token || !fileId) throw new Error("Media Telegram tidak valid.");
@@ -54,11 +54,15 @@ export async function storeTelegramReference(fileId: string, kind: "image" | "vi
     const png = bytes.length >= 8 && bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
     const webp = bytes.length >= 12 && bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WEBP";
     contentType = jpeg ? "image/jpeg" : png ? "image/png" : webp ? "image/webp" : "";
-  } else if (!contentType.startsWith("video/") && /\.(mp4|mov|webm)$/i.test(path)) {
+  } else if (kind === "video" && !contentType.startsWith("video/") && /\.(mp4|mov|webm)$/i.test(path)) {
     contentType = /\.webm$/i.test(path) ? "video/webm" : /\.mov$/i.test(path) ? "video/quicktime" : "video/mp4";
+  } else if (kind === "audio" && !contentType.startsWith("audio/")) {
+    const ext = path.toLowerCase().split(".").pop() || "";
+    const audioTypes: Record<string,string> = { mp3:"audio/mpeg", m4a:"audio/mp4", mp4:"audio/mp4", wav:"audio/wav", ogg:"audio/ogg", oga:"audio/ogg", opus:"audio/ogg", aac:"audio/aac", flac:"audio/flac", amr:"audio/amr" };
+    contentType = audioTypes[ext] || "";
   }
-  if (kind === "image" ? !contentType.startsWith("image/") : !contentType.startsWith("video/")) {
-    throw new Error("Format media referensi tidak sesuai. Gunakan foto JPG, PNG, atau WEBP.");
+  if (kind === "image" ? !contentType.startsWith("image/") : kind === "video" ? !contentType.startsWith("video/") : !contentType.startsWith("audio/")) {
+    throw new Error("Format media referensi tidak sesuai. Gunakan format foto, video, atau audio yang didukung Telegram.");
   }
   const key = "references/" + ownerId + "/" + new Date().toISOString().slice(0, 10) + "/" + crypto.randomUUID();
   const body = Readable.from(bytes);
