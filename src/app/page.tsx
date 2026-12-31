@@ -526,6 +526,8 @@ function GeneratorPanel({db,onManagePricing,onViewJobs}:{db:any;onManagePricing:
  const [syncMessage,setSyncMessage]=useState("");
  const [nijiageBusy,setNijiageBusy]=useState(false);
  const [nijiageResult,setNijiageResult]=useState<any>(null);
+ const [nijiageSyncing,setNijiageSyncing]=useState(false);
+ const [nijiageSyncResult,setNijiageSyncResult]=useState<any>(null);
  const load=useCallback(async()=>{
   if(!db)return;
   setRefreshing(true);setError("");
