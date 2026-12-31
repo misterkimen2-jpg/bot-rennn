@@ -283,6 +283,9 @@ async function submit(body: any) {
   const lastFrame = payload.last_frame_url == null ? null : String(payload.last_frame_url);
   const supportsFrames = model.config?.supports_first_last_frames === true;
   if ((firstFrame || lastFrame) && !supportsFrames) throw new Error("Model ini tidak mendukung frame awal/akhir.");
+  const frameDurations = Array.isArray(model.config?.frame_duration_options) ? model.config.frame_duration_options.map(Number) : [];
+  if ((firstFrame || lastFrame) && frameDurations.length && !frameDurations.includes(Number(payload.duration))) throw new Error("Frame awal/akhir hanya tersedia untuk durasi " + frameDurations.join(", ") + " detik.");
+  if (lastFrame && model.config?.last_frame_alone === false && !firstFrame) throw new Error("Frame Akhir memerlukan Frame Awal terlebih dahulu.");
   for (const ref of [firstFrame,lastFrame]) if (ref && !isPrivateRef(ref)) throw new Error("Frame harus tersimpan di SYLN.");
   const inputs = Array.isArray(model.config?.inputs) ? model.config.inputs : [];
   const limits = {
