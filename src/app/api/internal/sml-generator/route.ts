@@ -2,12 +2,12 @@ import { after } from "next/server";
 import { createClient } from "@/lib/kosting-db";
 import { storeProviderVideo, isSylnObject, headSylnObject } from "@/lib/syln-storage";
 
-const SUPABASE_URL = process.env.SUPABASE_URL || "";
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+const SERVICE = process.env.BOT_RENNN_SERVICE_SECRET || "";
 const SML_KEY = process.env.SML_API_KEY || "";
 const TG = process.env.TELEGRAM_BOT_TOKEN || "";
 const SML_BASE = "https://api.smlgen1.biz.id/sml-api/v1";
-const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
+const db = createClient(undefined, SERVICE, { auth: { persistSession: false } });
 const EdgeRuntime = { waitUntil: (task: Promise<unknown>) => after(async () => { await task; }) };
 
 const BOT_RENNN_PUBLIC_URL = (process.env.BOT_RENNN_PUBLIC_URL || "https://bot-rennn.kosting.my.id").replace(/\/$/, "");
