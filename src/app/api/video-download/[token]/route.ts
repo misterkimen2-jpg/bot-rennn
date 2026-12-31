@@ -4,10 +4,10 @@ import { isSylnObject, sylnKey, headSylnObject, getSylnObject } from "@/lib/syln
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
-const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
+const SERVICE = process.env.BOT_RENNN_SERVICE_SECRET || "";
+
+const db = createClient(undefined, SERVICE, { auth: { persistSession: false } });
 
 async function sha256(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -24,7 +24,7 @@ async function proxy(req: Request, context: { params: Promise<{ token: string }>
   if (!/^[a-f0-9]{64}$/i.test(token)) {
     return new Response("Tautan unduhan tidak valid atau sudah kedaluwarsa.", { status: 404 });
   }
-  if (!SUPABASE_URL || !SERVICE) {
+  if (!SERVICE) {
     return new Response("Layanan unduhan BOT RENNN sedang tidak tersedia.", { status: 503 });
   }
 
