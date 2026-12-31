@@ -524,6 +524,8 @@ function GeneratorPanel({db,onManagePricing,onViewJobs}:{db:any;onManagePricing:
  const [refreshing,setRefreshing]=useState(false);
  const [syncing,setSyncing]=useState(false);
  const [syncMessage,setSyncMessage]=useState("");
+ const [nijiageBusy,setNijiageBusy]=useState(false);
+ const [nijiageResult,setNijiageResult]=useState<any>(null);
  const load=useCallback(async()=>{
   if(!db)return;
   setRefreshing(true);setError("");
@@ -536,6 +538,16 @@ function GeneratorPanel({db,onManagePricing,onViewJobs}:{db:any;onManagePricing:
   setLoading(false);setRefreshing(false);
  },[db]);
  useEffect(()=>{void load();},[load]);
+ async function checkNijiage(){
+  setNijiageBusy(true);setNijiageResult(null);setError("");
+  try{
+   const response=await fetch("/api/admin/nijiage-connection",{method:"GET",credentials:"same-origin",cache:"no-store"});
+   const result=await response.json().catch(()=>({}));
+   setNijiageResult(result);
+   if(!response.ok||!result.ok)throw new Error(result.error||"Pemeriksaan koneksi Nijiage gagal.");
+  }catch(e:any){setError(e?.message||"Gagal memeriksa koneksi Nijiage.");}
+  finally{setNijiageBusy(false);}
+ }
  async function syncPosbotCatalog(){
   setSyncing(true);setError("");setSyncMessage("");
   try{
@@ -556,8 +568,13 @@ function GeneratorPanel({db,onManagePricing,onViewJobs}:{db:any;onManagePricing:
   <div className="welcome-card"><div><span className="pill">● PUSAT KONTROL GENERATOR</span><h2>Generator AI</h2><p>Kelola katalog video BOT RENNN dari dua integrasi internal. Harga dan aktivasi setiap model dikendalikan dari panel admin.</p></div><div className="welcome-orb">✧</div></div>
   {error&&<div className="notice-banner error-banner">{error}</div>}
   {syncMessage&&<div className="info-box">{syncMessage}</div>}
+  {nijiageResult&&<div className={nijiageResult.ok?"info-box":"notice-banner error-banner"}>
+   <b>{nijiageResult.ok?"Nijiage terhubung":"Pemeriksaan Nijiage"}</b>
+   <p>{nijiageResult.ok?("Endpoint katalog berhasil dibaca. "+nijiageResult.model_count+" model ditemukan."):nijiageResult.error}</p>
+   {nijiageResult.ok&&Array.isArray(nijiageResult.models)&&nijiageResult.models.length>0&&<div className="summary-list">{nijiageResult.models.map((m:Row)=><div key={m.id}><span>{m.name||m.id}<small>{m.id}</small></span><b>{Array.isArray(m.resolutions)?m.resolutions.join(", "):"Terbaca"}</b></div>)}</div>}
+  </div>}
   <div className="stats-grid"><Stat title="Model terdaftar" value={models.length} icon="✧"/><Stat title="Model aktif" value={active.length} icon="●"/><Stat title="Sedang diproses" value={processing.length} icon="◷"/><Stat title="Video selesai" value={completed.length} icon="▣"/></div>
-  <div className="panel"><div className="panel-heading"><div><h3>Status konfigurasi</h3><p>Katalog video BOT RENNN mencakup model yang terhubung melalui dua integrasi internal. Harga jual dan status aktif tetap dikendalikan admin.</p></div><div className="heading-actions"><button className="secondary-button" onClick={()=>void load()} disabled={refreshing}>{refreshing?"Memuat...":"↻ Perbarui"}</button><button className="primary-button" onClick={()=>void syncPosbotCatalog()} disabled={syncing}>{syncing?"Mengambil katalog...":"⟳ Sinkronkan katalog PosBot"}</button></div></div>
+  <div className="panel"><div className="panel-heading"><div><h3>Status konfigurasi</h3><p>Katalog video BOT RENNN mencakup model yang terhubung melalui dua integrasi internal. Harga jual dan status aktif tetap dikendalikan admin.</p></div><div className="heading-actions"><button className="secondary-button" onClick={()=>void load()} disabled={refreshing}>{refreshing?"Memuat...":"↻ Perbarui"}</button><button className="secondary-button" onClick={()=>void checkNijiage()} disabled={nijiageBusy}>{nijiageBusy?"Memeriksa Nijiage...":"✓ Tes koneksi Nijiage"}</button><button className="primary-button" onClick={()=>void syncPosbotCatalog()} disabled={syncing}>{syncing?"Mengambil katalog...":"⟳ Sinkronkan katalog PosBot"}</button></div></div>
    <div className="summary-list"><div><span>Katalog PostgreSQL</span><b>{loading?"Memeriksa...":error?"Perlu pemeriksaan":"Terhubung"}</b></div><div><span>Integrasi internal (khusus admin)</span><b>{providers.length?providers.join(", "):"Belum ada"}</b></div><div><span>Status API provider</span><b>{syncing?"Sedang diperiksa":syncMessage?"Berhasil diperiksa":"Belum diperiksa — tekan sinkronisasi"}</b></div></div>
    <div className="info-box">Model dari katalog baru disiapkan nonaktif. Harga jual ditetapkan admin dan tidak pernah menampilkan identitas integrasi kepada pelanggan Telegram.</div>
   </div>
