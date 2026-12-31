@@ -189,7 +189,7 @@ const NIJIAGE_VIDEO_MODEL_IDS = new Set([
 ]);
 
 let videoCatalogCache: { expiresAt: number; rows: Array<{ id: string; provider: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }> } | null = null;
-async function getPricedVideoCatalog(): Promise<Array<{ id: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }>> {
+async function getPricedVideoCatalog(): Promise<Array<{ id: string; provider: string; name: string; category: string; raw: Record<string, never>; hay: string; price: number; label: string; config: any }>> {
   // Cache the enabled customer catalog briefly to avoid repeating the same DB query on every button.
   if (videoCatalogCache && videoCatalogCache.expiresAt > Date.now()) return videoCatalogCache.rows;
   const { data, error } = await getDb().from("generation_pricing")
