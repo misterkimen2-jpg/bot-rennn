@@ -66,12 +66,12 @@ export async function GET(req: Request) {
 
 const TG = process.env.TELEGRAM_BOT_TOKEN!;
 const SECRET = process.env.TELEGRAM_WEBHOOK_SECRET!;
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+
+const SERVICE = process.env.BOT_RENNN_SERVICE_SECRET!;
 const BOT_RENNN_PUBLIC_URL = (process.env.BOT_RENNN_PUBLIC_URL || "https://bot-rennn.kosting.my.id").replace(/\/$/, "");
 const GROUP = "@botrennn_community";
 const GROUP_URL = "https://t.me/botrennn_community";
-function getDb() { return createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } }); }
+function getDb() { return createClient(undefined, SERVICE, { auth: { persistSession: false } }); }
 
 async function telegram(method: string, body: Record<string, unknown>) {
   const res = await fetch(`https://api.telegram.org/bot${TG}/${method}`, {
@@ -296,7 +296,7 @@ function publicModelLabel(value: unknown, fallback = "Model Video") {
 const POSBOT_BASE = "https://api.posbot.web.id/api/v1";
 async function posbot(path: string, init: RequestInit = {}) {
   const key = process.env.POSBOT_API_KEY;
-  if (!key) throw new Error("POSBOT_API_KEY tidak ditemukan di Supabase Secrets.");
+  if (!key) throw new Error("POSBOT_API_KEY tidak ditemukan di Environment Variables Kosting.");
   const response = await fetch(POSBOT_BASE + path, { ...init, headers: {
     "Authorization": "Bearer " + key, "Content-Type": "application/json", ...(init.headers ?? {})
   }});
@@ -1453,7 +1453,7 @@ async function processTelegramWebhook(req: Request, parsedUpdate?: any) {
 }
 
 // Acknowledge Telegram updates immediately, then process heavier work after
-// the HTTP response so Telegram does not wait for Supabase/provider operations.
+// the HTTP response so Telegram does not wait for database/provider operations.
 export async function POST(req: Request) {
   const url = new URL(req.url);
   if (url.pathname.endsWith("/setup")) return processTelegramWebhook(req);
