@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 
 const databaseUrl = process.env.DATABASE_URL;
 const bucket = process.env.SYLN_S3_BUCKET;
@@ -31,8 +31,22 @@ try {
       console.error("[SYLN_CLEANUP_OBJECT_FAILED]", String(row.id), String(error).slice(0, 180));
     }
   }
+  const referenceCutoff = Date.now() - 24 * 60 * 60 * 1000;
+  let continuationToken;
+  let referencesDeleted = 0;
+  do {
+    const page = await s3.send(new ListObjectsV2Command({
+      Bucket: bucket, Prefix: "references/", ContinuationToken: continuationToken, MaxKeys: 500
+    }));
+    for (const item of page.Contents || []) {
+      if (!item.Key || !item.LastModified || item.LastModified.getTime() > referenceCutoff) continue;
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: item.Key }));
+      referencesDeleted++;
+    }
+    continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (continuationToken);
   await pool.query("DELETE FROM public.generation_download_tokens WHERE expires_at <= now()");
-  console.log("[SYLN_CLEANUP] expired objects deleted:", deleted, "of", rows.length);
+  console.log("[SYLN_CLEANUP] expired outputs deleted:", deleted, "of", rows.length, "expired references deleted:", referencesDeleted);
 } finally {
   await pool.end();
 }
