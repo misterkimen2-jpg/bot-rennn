@@ -50,7 +50,7 @@ try {
       throw new Error("[kosting-schema] Database berisi sebagian tabel BOT RENNN tetapi public.profiles belum ada. Migrasi otomatis dihentikan demi keamanan data.");
     }
 
-    const schemaSql = await readFile(join(process.cwd(), "db/migrations/001_kosting_schema.sql"), "utf8");
+    const schemaSql = await readFile(join(process.cwd(), "src/db/migrations/001_kosting_schema.sql"), "utf8");
     console.log("[kosting-schema] applying PostgreSQL schema in one transaction");
     await client.query("BEGIN");
     await client.query(schemaSql);
@@ -80,21 +80,21 @@ try {
 
   // Apply idempotent forward-only compatibility fixes on every startup.
   // This file uses CREATE OR REPLACE FUNCTION and is safe to re-run.
-  const ownerAdminSql = await readFile(join(process.cwd(), "db/migrations/002_owner_admin_generation.sql"), "utf8");
+  const ownerAdminSql = await readFile(join(process.cwd(), "src/db/migrations/002_owner_admin_generation.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(ownerAdminSql);
   await client.query("COMMIT");
   console.log("[kosting-schema] owner admin generation policy verified");
 
   // Restore BOT RENNN's complete SML catalog without overwriting admin prices or activation flags.
-  const smlCatalogSql = await readFile(join(process.cwd(), "db/migrations/003_restore_sml_catalog.sql"), "utf8");
+  const smlCatalogSql = await readFile(join(process.cwd(), "src/db/migrations/003_restore_sml_catalog.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(smlCatalogSql);
   await client.query("COMMIT");
   console.log("[kosting-schema] BOT RENNN video catalog verified (PosBot + SML)");
 
   // Add the newly documented Seedance 2.6 variants without assigning customer prices.
-  const seedance26Sql = await readFile(join(process.cwd(), "db/migrations/004_add_seedance_26_catalog.sql"), "utf8");
+  const seedance26Sql = await readFile(join(process.cwd(), "src/db/migrations/004_add_seedance_26_catalog.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(seedance26Sql);
   await client.query("COMMIT");
@@ -102,14 +102,14 @@ try {
 
   // Hide the legacy Kling Standard entry because the live PosBot catalog does not contain it.
   // Keep it disabled until the provider explicitly lists and verifies this model.
-  const providerCatalogSql = await readFile(join(process.cwd(), "db/migrations/005_provider_catalog_alignment.sql"), "utf8");
+  const providerCatalogSql = await readFile(join(process.cwd(), "src/db/migrations/005_provider_catalog_alignment.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(providerCatalogSql);
   await client.query("COMMIT");
   console.log("[kosting-schema] provider catalog alignment verified");
 
   // Register the verified PosBot Motion Control model. Preserve any admin-edited sale price.
-  const motionControlSql = await readFile(join(process.cwd(), "db/migrations/006_posbot_motion_control.sql"), "utf8");
+  const motionControlSql = await readFile(join(process.cwd(), "src/db/migrations/006_posbot_motion_control.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(motionControlSql);
   await client.query("COMMIT");
@@ -117,16 +117,16 @@ try {
 
   // Register all six selected Nijiage models in Kosting PostgreSQL.
   // New rows are enabled; existing admin activation flags and sale prices are preserved.
-  const nijiageCatalogSql = await readFile(join(process.cwd(), "db/migrations/007_nijiage_catalog.sql"), "utf8");
+  const nijiageCatalogSql = await readFile(join(process.cwd(), "src/db/migrations/007_nijiage_catalog.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(nijiageCatalogSql);
   await client.query("COMMIT");
-  const nijiageSpecsSql = await readFile(join(process.cwd(), "db/migrations/008_nijiage_model_specs.sql"), "utf8");
+  const nijiageSpecsSql = await readFile(join(process.cwd(), "src/db/migrations/008_nijiage_model_specs.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(nijiageSpecsSql);
   await client.query("COMMIT");
   console.log("[kosting-schema] Nijiage per-model specs applied");
-  const nijiageHardeningSql = await readFile(join(process.cwd(), "db/migrations/009_nijiage_output_specs_hardening.sql"), "utf8");
+  const nijiageHardeningSql = await readFile(join(process.cwd(), "src/db/migrations/009_nijiage_output_specs_hardening.sql"), "utf8");
   await client.query("BEGIN");
   await client.query(nijiageHardeningSql);
   await client.query("COMMIT");
