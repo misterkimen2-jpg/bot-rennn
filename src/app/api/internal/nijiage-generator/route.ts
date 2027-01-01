@@ -325,6 +325,33 @@ const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : paylo
     ...(firstFrame ? [signedSylnUrl(firstFrame).then(url => ({ role: "first_frame", url }))] : []),
     ...(lastFrame ? [signedSylnUrl(lastFrame).then(url => ({ role: "last_frame", url }))] : [])
   ]);
+  // Validate all selected output parameters before checking balance or creating a job.
+  const modelOutput = model.config?.output || {};
+  const resolution = modelOutput.resolution;
+  if (resolution && resolution !== "provider_default" && payload.resolution && String(payload.resolution) !== String(resolution)) {
+    throw new Error("Resolusi tidak sesuai spesifikasi model (" + resolution + ").");
+  }
+  const durationOptions = Array.isArray(modelOutput.duration_options) ? modelOutput.duration_options.map(Number) : [];
+  const durationText = String(modelOutput.duration || "").trim();
+  const durationRange = durationText.match(/^(\d+)\s*[-–]\s*(\d+)\s*(?:s|sec(?:ond)?s?|detik)?$/i);
+  const requestedDuration = Number(payload.duration || 0);
+  if (durationOptions.length && !durationOptions.includes(requestedDuration)) {
+    throw new Error("Durasi tidak tersedia. Pilih: " + durationOptions.join(", ") + " detik.");
+  }
+  if (durationRange && (!Number.isInteger(requestedDuration) || requestedDuration < Number(durationRange[1]) || requestedDuration > Number(durationRange[2]))) {
+    throw new Error("Durasi harus " + durationRange[1] + "–" + durationRange[2] + " detik.");
+  }
+  if (!durationOptions.length && !durationRange && Number(modelOutput.duration) > 0 && requestedDuration !== Number(modelOutput.duration)) {
+    throw new Error("Durasi model ini dikunci pada " + modelOutput.duration + " detik.");
+  }
+  const allowedRatios = Array.isArray(modelOutput.aspect_ratios) ? modelOutput.aspect_ratios.map(String) : [];
+  const requestedRatio = String(payload.aspect_ratio || payload.ratio || "");
+  if (allowedRatios.length && (!requestedRatio || !allowedRatios.includes(requestedRatio))) {
+    throw new Error("Pilih rasio yang tersedia: " + allowedRatios.join(", ") + ".");
+  }
+  if (payload.first_frame_url || payload.last_frame_url) {
+    throw new Error("Frame awal/akhir harus dikirim sebagai referensi media yang sudah dipilih pada wizard.");
+  }
   const price = Number(model.credits_per_generation);
   const cost = Number(model.config?.provider_cost_idr || 0);
   if (!Number.isSafeInteger(price) || price <= 0) throw new Error("Harga jual model tidak valid.");
@@ -340,15 +367,26 @@ const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : paylo
     return [];
   };
   const liveModels = collectModels(liveCatalog);
-  const liveModel = liveModels.find((item: any) => String(item.id || item.model || item.model_id || "") === modelId);
-  const liveStatus = String(liveModel?.status || liveModel?.state || "").toLowerCase();
-  const explicitlyOffline = liveModel && (liveModel.enabled === false || liveModel.available === false || liveModel.active === false || ["offline","disabled","inactive","unavailable","maintenance","下线"].includes(liveStatus));
-  if (!liveModel || explicitlyOffline) {
+  if (!liveModels.length) {
+    throw new Error("Katalog model belum dapat dibaca. Tidak ada saldo yang dipotong; coba lagi setelah layanan merespons.");
+  }
+  const liveModel = liveModels.find((item: any) => String(item.id || item.model || item.model_id || item.name || "") === modelId);
+  const liveStatus = String(liveModel?.status || liveModel?.state || liveModel?.availability || "").toLowerCase();
+  const explicitlyOffline = !!liveModel && (
+    liveModel.enabled === false || liveModel.available === false || liveModel.active === false ||
+    ["offline","disabled","inactive","unavailable","maintenance","下线","暂停"].includes(liveStatus)
+  );
+  if (!liveModel) {
+    // Some catalog responses omit temporarily hidden models. Do not permanently
+    // disable the DB row based on an unrecognized/filtered catalog response.
+    throw new Error("Model belum terkonfirmasi tersedia pada katalog layanan. Tidak ada saldo yang dipotong.");
+  }
+  if (explicitlyOffline) {
     await db.from("generation_pricing").update({
       enabled: false,
       config: { ...(model.config || {}), availability_status: "offline", availability_checked_at: new Date().toISOString() }
     }).eq("provider", "nijiage").eq("model", modelId);
-    throw new Error("Model sedang tidak tersedia dari layanan. Model dinonaktifkan sementara; silakan pilih model lain.");
+    throw new Error("Model sedang offline dari layanan dan dinonaktifkan sementara. Tidak ada saldo yang dipotong.");
   }
   await db.from("generation_pricing").update({
     config: { ...(model.config || {}), availability_status: "online", availability_checked_at: new Date().toISOString() }
