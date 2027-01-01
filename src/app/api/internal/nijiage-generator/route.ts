@@ -328,6 +328,31 @@ const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : paylo
   const price = Number(model.credits_per_generation);
   const cost = Number(model.config?.provider_cost_idr || 0);
   if (!Number.isSafeInteger(price) || price <= 0) throw new Error("Harga jual model tidak valid.");
+  // Live provider preflight MUST happen before wallet debit or job creation.
+  const liveCatalog: any = await nijiage("/videos/models", { method: "GET" });
+  const collectModels = (value: any, depth = 0): any[] => {
+    if (depth > 5 || value == null) return [];
+    if (Array.isArray(value)) return value.flatMap(item => typeof item === "string" ? [{ id: item }] : [item, ...collectModels(item?.models, depth + 1), ...collectModels(item?.data, depth + 1)]);
+    if (typeof value === "object") {
+      const own = value.id || value.model || value.model_id ? [value] : [];
+      return [...own, ...["data","models","result","items"].flatMap(key => collectModels(value[key], depth + 1))];
+    }
+    return [];
+  };
+  const liveModels = collectModels(liveCatalog);
+  const liveModel = liveModels.find((item: any) => String(item.id || item.model || item.model_id || "") === modelId);
+  const liveStatus = String(liveModel?.status || liveModel?.state || "").toLowerCase();
+  const explicitlyOffline = liveModel && (liveModel.enabled === false || liveModel.available === false || liveModel.active === false || ["offline","disabled","inactive","unavailable","maintenance","下线"].includes(liveStatus));
+  if (!liveModel || explicitlyOffline) {
+    await db.from("generation_pricing").update({
+      enabled: false,
+      config: { ...(model.config || {}), availability_status: "offline", availability_checked_at: new Date().toISOString() }
+    }).eq("provider", "nijiage").eq("model", modelId);
+    throw new Error("Model sedang tidak tersedia dari layanan. Model dinonaktifkan sementara; silakan pilih model lain.");
+  }
+  await db.from("generation_pricing").update({
+    config: { ...(model.config || {}), availability_status: "online", availability_checked_at: new Date().toISOString() }
+  }).eq("provider", "nijiage").eq("model", modelId);
   const { data: profile, error: profileError } = await db.from("profiles").select("role,status").eq("id", userId).maybeSingle();
   if (profileError || !profile || profile.status !== "active") throw new Error("Akun belum aktif atau tidak ditemukan.");
   const { data: telegramLink, error: telegramLinkError } = await db.from("telegram_accounts")
