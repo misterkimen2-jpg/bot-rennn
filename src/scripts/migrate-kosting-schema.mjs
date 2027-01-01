@@ -126,6 +126,11 @@ try {
   await client.query(nijiageSpecsSql);
   await client.query("COMMIT");
   console.log("[kosting-schema] Nijiage per-model specs applied");
+  const nijiageHardeningSql = await readFile(join(process.cwd(), "db/migrations/009_nijiage_output_specs_hardening.sql"), "utf8");
+  await client.query("BEGIN");
+  await client.query(nijiageHardeningSql);
+  await client.query("COMMIT");
+  console.log("[kosting-schema] Nijiage output constraints and availability holds applied");
   const nijiageCheck = await client.query(
     "SELECT model, enabled, credits_per_generation FROM public.generation_pricing WHERE provider='nijiage' AND model = ANY($1::text[]) ORDER BY model",
     [["minimax-h3-线路5","muye-happywan-720p","muye-seedance-2.6-flash-1080p","muye-seedance-2.6-1080p","seedance-2.5-line-e","kling-v4.5-preview-line-t1080"]]
