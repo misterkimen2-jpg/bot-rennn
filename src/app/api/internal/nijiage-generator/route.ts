@@ -349,9 +349,6 @@ const rawImages = Array.isArray(payload.image_urls) ? payload.image_urls : paylo
   if (allowedRatios.length && (!requestedRatio || !allowedRatios.includes(requestedRatio))) {
     throw new Error("Pilih rasio yang tersedia: " + allowedRatios.join(", ") + ".");
   }
-  if (payload.first_frame_url || payload.last_frame_url) {
-    throw new Error("Frame awal/akhir harus dikirim sebagai referensi media yang sudah dipilih pada wizard.");
-  }
   const price = Number(model.credits_per_generation);
   const cost = Number(model.config?.provider_cost_idr || 0);
   if (!Number.isSafeInteger(price) || price <= 0) throw new Error("Harga jual model tidak valid.");
